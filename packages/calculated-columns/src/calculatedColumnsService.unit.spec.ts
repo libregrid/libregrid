@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AgColumn, type ColDef } from 'ag-grid-community';
+import { AgColumn, type CalculatedExpressionError, type ColDef } from 'ag-grid-community';
 import { makeBeanHarness, type BeanHarness } from '@libregrid/core/testing';
 import { CalculatedColumnsService } from './calculatedColumnsService';
 import { FormulaError } from '@libregrid/formulas';
@@ -10,6 +10,7 @@ interface UserEntry {
   created?: boolean;
   parentGroupId?: string | null;
   removed?: boolean;
+  calculatedExpressionError?: CalculatedExpressionError;
 }
 
 interface FakeUserColumnSvc {
@@ -38,11 +39,13 @@ function makeUserSvc(): FakeUserColumnSvc {
     forEachEntry: (cb) => {
       for (const [colId, entry] of entries) cb(entry, colId);
     },
-    setCreatedColumn: vi.fn((colId: string, properties: ColDef, parentGroupId: string | null) => {
-      entries.set(colId, { properties, created: true, parentGroupId });
-    }),
-    setOverride: vi.fn((colId: string, properties: ColDef) => {
-      entries.set(colId, { properties });
+    setCreatedColumn: vi.fn(
+      (colId: string, properties: ColDef, parentGroupId: string | null, calculatedExpressionError?: CalculatedExpressionError) => {
+        entries.set(colId, { properties, created: true, parentGroupId, calculatedExpressionError });
+      },
+    ),
+    setOverride: vi.fn((colId: string, properties: ColDef, calculatedExpressionError?: CalculatedExpressionError) => {
+      entries.set(colId, { properties, calculatedExpressionError });
     }),
     removeColumn: vi.fn((colId: string) => {
       entries.delete(colId);
@@ -449,6 +452,7 @@ describe('CalculatedColumnsService (unit)', () => {
       'lgr-calc-1',
       { calculatedExpression: '[a] * 2', headerName: 'lgr-calc-1', cellDataType: 'text' },
       null,
+      undefined,
     );
     expect(h.dispatched).toHaveLength(1);
     expect(h.dispatched[0]).toMatchObject({
@@ -468,11 +472,11 @@ describe('CalculatedColumnsService (unit)', () => {
     const input = document.querySelector<HTMLInputElement>('.lgr-calc-dialog-expression')!;
     input.value = '[a] + 1';
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(h.userSvc.setOverride).toHaveBeenCalledWith('sum', {
-      calculatedExpression: '[a] + 1',
-      headerName: 'sum',
-      cellDataType: 'text',
-    });
+    expect(h.userSvc.setOverride).toHaveBeenCalledWith(
+      'sum',
+      { calculatedExpression: '[a] + 1', headerName: 'sum', cellDataType: 'text' },
+      undefined,
+    );
     h.harness.destroy();
   });
 
@@ -552,5 +556,181 @@ describe('CalculatedColumnsService (unit)', () => {
     h.bean.openCalculatedColumnDialog(a, 'add', false);
     expect(h.userSvc.setCreatedColumn.mock.calls.map((c) => c[0] as string)).toEqual(['lgr-calc-1', 'lgr-calc-2']);
     h.harness.destroy();
+  });
+
+  describe('saved expression errors and refreshCalculatedColumns', () => {
+    const restricted = (expression: string): CalculatedExpressionError => ({
+      expression,
+      reason: 'restrictedReference',
+      reference: '[Secret]',
+    });
+
+    function makeCalc(colId: string, expression: string): AgColumn {
+      const col = makeColumn(colId, expression);
+      col.isCalculatedCol = true;
+      return col;
+    }
+
+    it('getExpressionError returns the saved error only while its expression is current', () => {
+      const calc = makeCalc('lgr-calc-1', '[a] + 1');
+      const h = makeService({ calculatedColumns: true }, { colDefList: [calc] });
+      expect(h.bean.getExpressionError(calc)).toBeUndefined();
+      h.userSvc.entries.set('lgr-calc-1', {
+        created: true,
+        properties: { calculatedExpression: '[a] + 1' },
+        parentGroupId: null,
+        calculatedExpressionError: restricted('[a] + 1'),
+      });
+      expect(h.bean.getExpressionError(calc)).toEqual(restricted('[a] + 1'));
+      calc.calculatedExpression = '[a] + 2';
+      expect(h.bean.getExpressionError(calc)).toBeUndefined();
+      expect(h.bean.getExpressionError(makeColumn('plain'))).toBeUndefined();
+      h.harness.destroy();
+    });
+
+    it('keeps a saved error on title edits and drops it when the expression changes', () => {
+      const declared = makeCalc('sum', '[a] + [b]');
+      const h = makeService({ calculatedColumns: true }, { colDefList: [declared] });
+      h.userSvc.isDeclared.mockReturnValue(true);
+      h.userSvc.entries.set('sum', {
+        properties: { calculatedExpression: '[a] + [b]' },
+        calculatedExpressionError: restricted('[a] + [b]'),
+      });
+      h.bean.openCalculatedColumnDialog(declared, 'edit', false);
+      const title = document.querySelector<HTMLInputElement>('.lgr-calc-dialog-title-input')!;
+      title.value = 'Total';
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(h.userSvc.setOverride).toHaveBeenLastCalledWith(
+        'sum',
+        expect.objectContaining({ headerName: 'Total' }),
+        restricted('[a] + [b]'),
+      );
+      const input = document.querySelector<HTMLInputElement>('.lgr-calc-dialog-expression')!;
+      input.value = '[a] + 1';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(h.userSvc.setOverride).toHaveBeenLastCalledWith('sum', expect.anything(), undefined);
+      h.harness.destroy();
+    });
+
+    it('refreshCalculatedColumns revalidates, drops stale errors and recalculates cells', () => {
+      const calc = makeCalc('lgr-calc-1', '[a] + 1');
+      const other = makeCalc('lgr-calc-2', '[a] + 2');
+      const plain = makeColumn('a');
+      const h = makeService({ calculatedColumns: true }, { colDefList: [plain, calc, other] });
+      const refreshCells = vi.fn();
+      const expire = vi.fn();
+      Object.assign(h.harness.beans, { gridApi: { refreshCells }, valueCache: { expire } });
+      h.userSvc.entries.set('lgr-calc-1', {
+        created: true,
+        properties: { calculatedExpression: '[a] + 1' },
+        parentGroupId: 'g1',
+        calculatedExpressionError: restricted('[old]'),
+      });
+      h.userSvc.entries.set('lgr-calc-2', {
+        created: true,
+        properties: { calculatedExpression: '[a] + 2' },
+        parentGroupId: null,
+        calculatedExpressionError: restricted('[a] + 2'),
+      });
+
+      h.bean.refreshCalculatedColumns();
+      expect(h.userSvc.entries.get('lgr-calc-1')).toEqual({
+        created: true,
+        properties: { calculatedExpression: '[a] + 1' },
+        parentGroupId: 'g1',
+        calculatedExpressionError: undefined,
+      });
+      // A saved error for the current expression stays.
+      expect(h.userSvc.entries.get('lgr-calc-2')?.calculatedExpressionError).toEqual(restricted('[a] + 2'));
+      expect(h.formula.validateExpression).toHaveBeenCalledWith('[a] + 1', expect.anything());
+      expect(h.formula.validateExpression).toHaveBeenCalledWith('[a] + 2', expect.anything());
+      expect(expire).toHaveBeenCalledTimes(1);
+      expect(refreshCells).toHaveBeenCalledWith({ force: true });
+      h.harness.destroy();
+    });
+
+    it('refreshCalculatedColumns limits work to the given calculated columns', () => {
+      const calc = makeCalc('lgr-calc-1', '[a] + 1');
+      const other = makeCalc('lgr-calc-2', '[a] + 2');
+      const plain = makeColumn('a');
+      const h = makeService({ calculatedColumns: true }, { colDefList: [plain, calc, other] });
+      const refreshCells = vi.fn();
+      Object.assign(h.harness.beans, { gridApi: { refreshCells } });
+
+      h.bean.refreshCalculatedColumns({ columns: [other, 'a', 'unknown'] });
+      expect(h.formula.validateExpression).toHaveBeenCalledTimes(1);
+      expect(h.formula.validateExpression).toHaveBeenCalledWith('[a] + 2', expect.anything());
+
+      // Only non-calculated or unknown keys: nothing to do.
+      h.bean.refreshCalculatedColumns({ columns: ['a', 'unknown'] });
+      expect(h.formula.validateExpression).toHaveBeenCalledTimes(1);
+      expect(refreshCells).toHaveBeenCalledTimes(1);
+      h.harness.destroy();
+    });
+
+    it('refreshCalculatedColumns dispatches validation flips with source api', () => {
+      const calc = makeCalc('lgr-calc-1', '[a] +');
+      const h = makeService({ calculatedColumns: true }, { colDefList: [calc] });
+      h.bean.refreshCalculatedColumns(); // baseline
+      h.formula.validateExpression.mockReturnValue(new FormulaError('#PARSE!', 'x'));
+      h.bean.refreshCalculatedColumns();
+      expect(h.dispatched).toHaveLength(1);
+      expect(h.dispatched[0]).toMatchObject({
+        type: 'calculatedColumnValidationStateChanged',
+        valid: false,
+        source: 'api',
+      });
+      h.harness.destroy();
+    });
+
+    it('refreshCalculatedColumns does nothing when the feature is disabled', () => {
+      const calc = makeCalc('lgr-calc-1', '[a] + 1');
+      const h = makeService({}, { colDefList: [calc] });
+      h.bean.refreshCalculatedColumns();
+      expect(h.formula.validateExpression).not.toHaveBeenCalled();
+      h.harness.destroy();
+    });
+  });
+
+  describe('openCalculatedColumnDialog guards', () => {
+    it('adds after no column when the source is null (API path)', () => {
+      const a = makeColumn('a');
+      const h = makeService({ calculatedColumns: true }, { colDefList: [a] });
+      const live = new Map<string, AgColumn>();
+      h.userSvc.setCreatedColumn.mockImplementation((colId: string, properties: ColDef) => {
+        h.userSvc.entries.set(colId, { properties, created: true, parentGroupId: null });
+        const created = makeColumn(colId, '');
+        created.isCalculatedCol = true;
+        live.set(colId, created);
+      });
+      h.colModel.getNonPivotColById.mockImplementation((colId: string) => live.get(colId));
+      h.bean.openCalculatedColumnDialog(null, 'add', false);
+      expect(h.userSvc.setCreatedColumn).toHaveBeenCalledWith(
+        'lgr-calc-1',
+        expect.objectContaining({ calculatedExpression: '' }),
+        null,
+      );
+      expect(h.bean.dynamicCols?.get('lgr-calc-1')?.anchorColId).toBeNull();
+      expect(h.bean.isHighlightedColumn(live.get('lgr-calc-1')!)).toBe(true);
+      h.harness.destroy();
+    });
+
+    it('does not add in pivot mode', () => {
+      const a = makeColumn('a');
+      const h = makeService({ calculatedColumns: true }, { colDefList: [a] });
+      (h.colModel as unknown as { pivotMode: boolean }).pivotMode = true;
+      h.bean.openCalculatedColumnDialog(a, 'add', false);
+      expect(h.userSvc.setCreatedColumn).not.toHaveBeenCalled();
+      h.harness.destroy();
+    });
+
+    it('does not open edit for a missing or non-calculated column', () => {
+      const a = makeColumn('a');
+      const h = makeService({ calculatedColumns: true }, { colDefList: [a] });
+      h.bean.openCalculatedColumnDialog(a, 'edit', false);
+      h.bean.openCalculatedColumnDialog(null, 'edit', false);
+      expect(document.querySelector('.lgr-calc-dialog')).toBeNull();
+      h.harness.destroy();
+    });
   });
 });

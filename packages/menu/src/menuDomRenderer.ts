@@ -278,9 +278,8 @@ export function createMenuDom(
     }
 
     row.className = 'lgr-menu-item';
-    row.setAttribute('role', item.checked ? 'menuitemcheckbox' : 'menuitem');
+    setMenuItemRole(row, item);
     row.tabIndex = -1;
-    if (item.checked) row.setAttribute('aria-checked', 'true');
     if (item.disabled) {
       row.classList.add('lgr-menu-item-disabled');
       row.setAttribute('aria-disabled', 'true');
@@ -423,8 +422,7 @@ export function createMenuDom(
       row.tabIndex = -1;
     }
     if (!suppress.suppressAria) {
-      row.setAttribute('role', 'menuitem');
-      if (item.checked) row.setAttribute('aria-checked', 'true');
+      setMenuItemRole(row, item);
       if (item.disabled) row.setAttribute('aria-disabled', 'true');
       if (hasSubmenu) row.setAttribute('aria-haspopup', 'true');
     }
@@ -675,3 +673,17 @@ function renderIcon(icon: MenuItemDef['icon']): string {
 
 /** Re-exported from core so the menu package keeps a single public entry. */
 export { inheritThemeTokensImpl as inheritThemeTokens };
+
+/**
+ * Sets the ARIA role and checked state of a menu item row. An item without
+ * `checked` is a `menuitem`. A checkable item uses `menuItemRole`, default
+ * `menuitemcheckbox`, and gives its state in `aria-checked`; as a plain
+ * `menuitem` the check is not announced as a state.
+ */
+export function setMenuItemRole(row: HTMLElement, item: Pick<MenuItemDef, 'checked' | 'menuItemRole'>): void {
+  const checkable = item.checked !== undefined && item.checked !== null;
+  const role = checkable ? (item.menuItemRole ?? 'menuitemcheckbox') : 'menuitem';
+  row.setAttribute('role', role);
+  if (role === 'menuitem') row.removeAttribute('aria-checked');
+  else row.setAttribute('aria-checked', String(item.checked === true));
+}

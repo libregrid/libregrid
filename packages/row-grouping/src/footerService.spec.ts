@@ -1,3 +1,6 @@
+/**
+ * @vitest-environment jsdom
+ */
 import { describe, it, expect, vi } from 'vitest';
 import { makeBeanHarness } from '@libregrid/core/testing';
 import type { Column, IRowNode, RowNode } from 'ag-grid-community';
@@ -8,8 +11,8 @@ function makeNode(overrides: Record<string, unknown> = {}): RowNode {
   return { expanded: true, ...overrides } as unknown as RowNode;
 }
 
-const harness = (gridOptions: Partial<GridOptions> = {}) =>
-  makeBeanHarness(FooterService, { gridOptions });
+const harness = (gridOptions: Partial<GridOptions> = {}, beans: Record<string, unknown> = {}) =>
+  makeBeanHarness(FooterService, { gridOptions, beans });
 
 describe('FooterService', () => {
   describe('addTotalRows', () => {
@@ -56,6 +59,58 @@ describe('FooterService', () => {
       const callback = vi.fn();
       expect(bean.addTotalRows(0, node, callback, true, false, 'top')).toBe(1);
       expect(callback).toHaveBeenCalledWith(footer, 0);
+      destroy();
+    });
+  });
+
+  describe('getGrandTotalNode', () => {
+    it('returns undefined when grandTotalRow is not set', () => {
+      const { bean, destroy } = harness();
+      expect(bean.getGrandTotalNode(makeNode())).toBeUndefined();
+      destroy();
+    });
+
+    it('returns the root total row for inline and pinned positions', () => {
+      for (const grandTotalRow of ['top', 'bottom', 'pinnedTop', 'pinnedBottom'] as const) {
+        const { bean, destroy } = harness({ grandTotalRow });
+        const footer = {} as unknown as RowNode;
+        const root = makeNode({ aggData: { sales: 5 }, sibling: footer });
+        expect(bean.getGrandTotalNode(root)).toBe(footer);
+        expect(footer.aggData).toBe(root.aggData);
+        destroy();
+      }
+    });
+
+    it('re-syncs aggData on the pinned copy of the total row', () => {
+      const { bean, destroy } = harness({ grandTotalRow: 'pinnedTop' });
+      const pinnedCopy = { aggData: { sales: 1 } } as unknown as RowNode;
+      const footer = { pinnedSibling: pinnedCopy } as unknown as RowNode;
+      const root = makeNode({ aggData: { sales: 9 }, sibling: footer });
+      bean.getGrandTotalNode(root);
+      expect(pinnedCopy.aggData).toBe(root.aggData);
+      destroy();
+    });
+  });
+
+  describe('pinned grand total refresh', () => {
+    it('refreshes the pinned copy of the grand total row on modelUpdated', () => {
+      const pinned = { rowPinned: 'top' } as unknown as RowNode;
+      const rootNode = { sibling: { pinnedSibling: pinned } };
+      const rowRenderer = { refreshRowByNode: vi.fn() };
+      const rowModel = { getType: () => 'clientSide', rootNode };
+      const { beans, destroy } = harness({ grandTotalRow: 'pinnedTop' }, { rowModel, rowRenderer });
+      beans.eventSvc.dispatchEvent({ type: 'modelUpdated' } as never);
+      expect(rowRenderer.refreshRowByNode).toHaveBeenCalledWith(pinned);
+      destroy();
+    });
+
+    it('does nothing when the grand total row is not pinned', () => {
+      const rootNode = { sibling: {} };
+      const rowRenderer = { refreshRowByNode: vi.fn() };
+      const rowModel = { getType: () => 'clientSide', rootNode };
+      const { beans, destroy } = harness({ grandTotalRow: 'bottom' }, { rowModel, rowRenderer });
+      beans.eventSvc.dispatchEvent({ type: 'modelUpdated' } as never);
+      expect(rowRenderer.refreshRowByNode).not.toHaveBeenCalled();
       destroy();
     });
   });

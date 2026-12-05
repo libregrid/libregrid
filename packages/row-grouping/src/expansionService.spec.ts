@@ -130,13 +130,77 @@ describe('ExpansionService', () => {
   });
 
   describe('getRowExpandedListeners', () => {
-    it('returns inert listeners', () => {
+    function makeRowCtrl(rowNode: RowNode, rendered = true) {
+      const toggleCss = vi.fn();
+      const attrs = new Map<string, string>();
+      const element = {
+        setAttribute: (name: string, value: string) => attrs.set(name, value),
+        getAttribute: (name: string) => attrs.get(name) ?? null,
+        hasAttribute: (name: string) => attrs.has(name),
+        removeAttribute: (name: string) => attrs.delete(name),
+      };
+      const rowCtrl = {
+        rowNode,
+        getCurrentRowComp: () => (rendered ? { toggleCss } : undefined),
+        getCurrentRowElement: () => (rendered ? element : undefined),
+      };
+      return { rowCtrl: rowCtrl as never, toggleCss, element };
+    }
+
+    it('returns expandedChanged, hasChildrenChanged and masterChanged listeners', () => {
       const { bean, destroy } = setup();
-      const listeners = bean.getRowExpandedListeners({} as never);
-      expect(() => {
-        listeners.expandedChanged();
-        listeners.hasChildrenChanged();
-      }).not.toThrow();
+      const { rowCtrl } = makeRowCtrl(makeGroupNode());
+      expect(Object.keys(bean.getRowExpandedListeners(rowCtrl)).sort()).toEqual([
+        'expandedChanged',
+        'hasChildrenChanged',
+        'masterChanged',
+      ]);
+      destroy();
+    });
+
+    it('expandedChanged updates the row expanded CSS and aria-expanded of a group row', () => {
+      const { bean, destroy } = setup();
+      const node = makeGroupNode({ _expanded: true, childrenAfterGroup: [{}] });
+      const { rowCtrl, toggleCss, element } = makeRowCtrl(node);
+      bean.getRowExpandedListeners(rowCtrl).expandedChanged();
+      expect(toggleCss).toHaveBeenCalledWith('ag-row-group-expanded', true);
+      expect(toggleCss).toHaveBeenCalledWith('ag-row-group-contracted', false);
+      expect(element.getAttribute('aria-expanded')).toBe('true');
+
+      (node as unknown as { _expanded: boolean })._expanded = false;
+      toggleCss.mockClear();
+      bean.getRowExpandedListeners(rowCtrl).expandedChanged();
+      expect(toggleCss).toHaveBeenCalledWith('ag-row-group-expanded', false);
+      expect(toggleCss).toHaveBeenCalledWith('ag-row-group-contracted', true);
+      expect(element.getAttribute('aria-expanded')).toBe('false');
+      destroy();
+    });
+
+    it('hasChildrenChanged removes aria-expanded when the group can no longer expand', () => {
+      const { bean, destroy } = setup();
+      const node = makeGroupNode({ childrenAfterGroup: [] });
+      const { rowCtrl, element } = makeRowCtrl(node);
+      element.setAttribute('aria-expanded', 'false');
+      bean.getRowExpandedListeners(rowCtrl).hasChildrenChanged();
+      expect(element.hasAttribute('aria-expanded')).toBe(false);
+      destroy();
+    });
+
+    it('masterChanged clears group CSS on a master row and does not add aria-expanded', () => {
+      const { bean, destroy } = setup();
+      const node = makeGroupNode({ group: false, master: true, _expanded: true });
+      const { rowCtrl, toggleCss, element } = makeRowCtrl(node);
+      bean.getRowExpandedListeners(rowCtrl).masterChanged();
+      expect(toggleCss).toHaveBeenCalledWith('ag-row-group-expanded', false);
+      expect(toggleCss).toHaveBeenCalledWith('ag-row-group-contracted', false);
+      expect(element.hasAttribute('aria-expanded')).toBe(false);
+      destroy();
+    });
+
+    it('does nothing when the row has no rendered comp', () => {
+      const { bean, destroy } = setup();
+      const { rowCtrl } = makeRowCtrl(makeGroupNode(), false);
+      expect(() => bean.getRowExpandedListeners(rowCtrl).expandedChanged()).not.toThrow();
       destroy();
     });
   });

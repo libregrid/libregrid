@@ -58,10 +58,34 @@ export class ExpansionService
     classes.push(this.isExpanded(rowNode) ? 'ag-row-group-expanded' : 'ag-row-group-contracted');
   }
 
+  /**
+   * Row node listeners that `RowCtrl.addListeners` attaches to each rendered
+   * row. A rendered row keeps its row ctrl across a model refresh, so its
+   * expanded CSS and `aria-expanded` must follow the node here.
+   */
   public getRowExpandedListeners(
-    _rowCtrl: RowCtrl,
-  ): { expandedChanged: () => void; hasChildrenChanged: () => void } {
-    return { expandedChanged: () => undefined, hasChildrenChanged: () => undefined };
+    rowCtrl: RowCtrl,
+  ): { expandedChanged: () => void; hasChildrenChanged: () => void; masterChanged: () => void } {
+    const refresh = () => this.refreshRowExpandState(rowCtrl);
+    return { expandedChanged: refresh, hasChildrenChanged: refresh, masterChanged: refresh };
+  }
+
+  /**
+   * Sets the same classes as `addExpandedCss` on the rendered row. Only group
+   * rows get `aria-expanded` here: the master-detail module owns it on master
+   * rows, because it depends on whether the grid role is `treegrid`.
+   */
+  private refreshRowExpandState(rowCtrl: RowCtrl): void {
+    const node = rowCtrl.rowNode;
+    const group = !!node.group;
+    const expanded = group && this.isExpanded(node);
+    const comp = rowCtrl.getCurrentRowComp();
+    comp?.toggleCss('ag-row-group-expanded', expanded);
+    comp?.toggleCss('ag-row-group-contracted', group && !expanded);
+    const element = rowCtrl.getCurrentRowElement();
+    if (!element || !group) return;
+    if (this.isExpandable(node)) element.setAttribute('aria-expanded', String(expanded));
+    else element.removeAttribute('aria-expanded');
   }
 
   public expandAll(value: boolean): void {

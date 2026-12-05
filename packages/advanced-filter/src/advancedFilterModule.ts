@@ -7,7 +7,7 @@ import { advancedFilterCss } from './advancedFilterCss';
 import { VERSION } from './version';
 
 function advanced(beans: BeanCollection): IAdvancedFilterService | undefined { return beans.advancedFilter; }
-function getAdvancedFilterModel(beans: BeanCollection): AdvancedFilterModel | null { return advanced(beans)?.getModel() ?? null; }
+function getAdvancedFilterModel(beans: BeanCollection): AdvancedFilterModel | null { return advanced(beans)?.getLatestModel() ?? null; }
 function setAdvancedFilterModel(beans: BeanCollection, model: AdvancedFilterModel | null): void { beans.filterManager?.setAdvFilterModel(model, 'api'); }
 function showAdvancedFilterBuilder(beans: BeanCollection): void { beans.filterManager?.toggleAdvFilterBuilder(true, 'api'); }
 function hideAdvancedFilterBuilder(beans: BeanCollection): void { beans.filterManager?.toggleAdvFilterBuilder(false, 'api'); }

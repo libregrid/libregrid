@@ -53,6 +53,23 @@ describe('PivotColsService', () => {
     destroy();
   });
 
+  it('willExtractCol gives the extractCol result without staging the column', () => {
+    const pivoted = column('pivoted', { pivot: true });
+    const initial = column('initial', { initialPivot: true });
+    const plain = column('plain');
+    const generated = column('generated', { pivot: true });
+    (generated as unknown as { primary: boolean }).primary = false;
+    const { bean, destroy } = setup([pivoted, initial, plain, generated]);
+    expect(bean.willExtractCol(pivoted, false)).toBe(true);
+    expect(bean.willExtractCol(initial, true)).toBe(true);
+    expect(bean.willExtractCol(initial, false)).toBe(false);
+    expect(bean.willExtractCol(plain, true)).toBe(false);
+    expect(bean.willExtractCol(generated, true)).toBe(false);
+    bean.commitExtract('api');
+    expect(bean.columns).toEqual([]);
+    destroy();
+  });
+
   it('ignores non-primary columns and supports strict ordering configuration', () => {
     const a = column('a');
     const generated = column('generated');

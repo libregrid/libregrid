@@ -2,6 +2,7 @@ import {
   BeanStub,
   RowNode,
   _addGridCommonParams,
+  _getClientSideRowModel,
   type DetailGridInfo,
   type IMasterDetailService,
   type NamedBean,
@@ -15,24 +16,29 @@ interface CachedDetail {
   destroy: () => void;
 }
 
+type MasterDetailEvent = 'masterChanged';
+
 /** Owns master flags, detail-row nodes, and bounded cached detail grids. */
-export class MasterDetailService extends BeanStub implements IMasterDetailService, NamedBean {
+export class MasterDetailService
+  extends BeanStub<MasterDetailEvent>
+  implements IMasterDetailService, NamedBean
+{
   public beanName = 'masterDetailSvc' as const;
   public readonly store: Record<string, DetailGridInfo | undefined> = Object.create(null);
   private readonly cache = new Map<string, CachedDetail>();
+  private masterChangedPending = false;
 
   public postConstruct(): void {
-    // Community 36.2 sets `aria-expanded` on every expandable row, not only on
-    // grouping rows. Master rows are expandable but the container keeps
-    // `role="grid"` unless row grouping or tree data is active, and ARIA allows
-    // `aria-expanded` on a row only inside a `treegrid`. See ag-grid#12892 for
-    // the same defect on pinned rows. Re-assert the 36.1 contract after each
-    // model pass: only rows the grid itself renders as grouping rows keep it.
+    const syncAria = () => this.syncMasterRowAriaExpanded();
     this.addManagedEventListeners({
-      modelUpdated: () => this.clearMasterRowAriaExpanded(),
-      displayedRowsChanged: () => this.clearMasterRowAriaExpanded(),
+      modelUpdated: syncAria,
+      displayedRowsChanged: syncAria,
+      // A removed master row can change the answer of `hasExpandableMasterRows`.
+      rowDataUpdated: () => this.notifyMasterChanged(),
+      storeUpdated: () => this.notifyMasterChanged(),
     });
-    this.clearMasterRowAriaExpanded();
+    this.addManagedPropertyListeners(['masterDetail', 'isRowMaster'], () => this.onMasterOptionsChanged());
+    syncAria();
   }
 
   public override destroy(): void {
@@ -42,18 +48,77 @@ export class MasterDetailService extends BeanStub implements IMasterDetailServic
   }
 
   /**
-   * Removes `aria-expanded` from rendered master rows that are not grouping
-   * rows. Group rows are left untouched so a `treegrid` keeps its correct
-   * disclosure semantics.
+   * Community 36.3 sets `role="treegrid"` on the grid when this returns true
+   * (`GridBodyCtrl.setGridRole`). True when master/detail is enabled and the
+   * row model holds at least one master row.
    */
-  private clearMasterRowAriaExpanded(): void {
+  public hasExpandableMasterRows(): boolean {
+    if (this.gos.get('masterDetail') !== true) return false;
+    const rowModel = this.beans.rowModel as { forEachNode?: (callback: (node: RowNode) => void) => void } | undefined;
+    let found = false;
+    rowModel?.forEachNode?.((node) => {
+      if (!found && node.master && !node.detail) found = true;
+    });
+    return found;
+  }
+
+  /**
+   * Sends `masterChanged` once per task after the master rows changed. The
+   * grid body listens to it (SSRM) to set `role="treegrid"` again; listeners
+   * read the final state of the batch.
+   */
+  private notifyMasterChanged(): void {
+    if (this.masterChangedPending) return;
+    this.masterChangedPending = true;
+    void Promise.resolve().then(() => {
+      this.masterChangedPending = false;
+      if (this.isAlive()) this.dispatchLocalEvent({ type: 'masterChanged' });
+    });
+  }
+
+  /** `isRowMaster` and `masterDetail` decide which rows are master rows: set the flags again. */
+  private onMasterOptionsChanged(): void {
+    const csrm = _getClientSideRowModel(this.beans);
+    if (csrm) csrm.refreshModel({ step: 'map' });
+    this.notifyMasterChanged();
+  }
+
+  /**
+   * Keeps `aria-expanded` on rendered master rows valid for the grid role.
+   *
+   * ARIA allows `aria-expanded` on a row only inside a `treegrid`. From 36.2
+   * Community sets the attribute on every expandable row, master rows
+   * included. Community 36.3 also sets `role="treegrid"` when master rows
+   * exist, so there the attribute is valid and gives the disclosure state:
+   * keep it, and keep it current when a row expands or collapses. Earlier
+   * versions keep `role="grid"`, so remove it there (see ag-grid#12892).
+   * Grouping rows are not changed.
+   */
+  private syncMasterRowAriaExpanded(): void {
     const rowRenderer = this.beans.rowRenderer;
     if (!rowRenderer) return;
+    let treeGrid: boolean | undefined;
     for (const rowCtrl of rowRenderer.getAllRowCtrls()) {
       const node = rowCtrl.rowNode;
       if (!node.master || node.group) continue;
-      rowCtrl.getGui()?.element?.removeAttribute('aria-expanded');
+      const element = rowCtrl.getGui()?.element;
+      if (!element) continue;
+      treeGrid ??= this.isTreeGrid();
+      if (treeGrid) element.setAttribute('aria-expanded', String(!!node.expanded));
+      else element.removeAttribute('aria-expanded');
     }
+  }
+
+  /**
+   * True when the grid has, or is about to get, `role="treegrid"`. Only 36.3
+   * and later have `GridBodyCtrl.isTreeGrid`; they also use
+   * `hasExpandableMasterRows` to set the role. This bean can run before the
+   * grid body on `modelUpdated`, so do not rely on `isTreeGrid` alone.
+   */
+  private isTreeGrid(): boolean {
+    const gridBody = this.beans.ctrlsSvc?.get('gridBodyCtrl') as { isTreeGrid?: unknown } | undefined;
+    if (typeof gridBody?.isTreeGrid !== 'boolean') return false;
+    return gridBody.isTreeGrid || this.hasExpandableMasterRows();
   }
 
   public setupDetailRowAutoHeight(_rowCtrl: RowCtrl, eDetailGui: HTMLElement): void {
@@ -66,7 +131,8 @@ export class MasterDetailService extends BeanStub implements IMasterDetailServic
   public setMaster(row: RowNode, created: boolean, updated: boolean): void {
     const enabled = this.gos.get('masterDetail') === true && row.data !== undefined;
     const callback = this.gos.get('isRowMaster') as ((params: object) => boolean) | undefined;
-    const master = enabled && (callback ? callback(_addGridCommonParams(this.gos, { data: row.data, rowNode: row })) : true);
+    const master = enabled && (callback ? !!callback(_addGridCommonParams(this.gos, { data: row.data, rowNode: row })) : true);
+    if (row.master !== master) this.notifyMasterChanged();
     if (!master) {
       row.master = false;
       if (row.detailNode) this.removeDetail(row);

@@ -11,6 +11,7 @@ import {
   type IMenuFactory,
   type ContainerType,
   type ProvidedColumnGroup,
+  type ShowMenuAfterButtonClickOptions,
 } from 'ag-grid-community';
 import type { MenuItemMapper } from './menuItemMapper';
 import type { MenuActionParams } from './menuItemRegistry';
@@ -104,20 +105,23 @@ export class ColumnMenuFactory extends BeanStub implements NamedBean, IMenuFacto
     eventSource: HTMLElement,
     _containerType: ContainerType,
     onClosedCallback?: (event?: Event) => void,
-    options?: { filtersOnly?: boolean; suppressCloseOnEventSource?: boolean },
+    options?: ShowMenuAfterButtonClickOptions,
   ): boolean {
     if (!isColumn(column)) return false;
     const colDef = column.getColDef();
     if (options?.filtersOnly ? colDef.suppressHeaderFilterButton : colDef.suppressHeaderMenuButton) return false;
+    const getEventSource = options?.getEventSource;
     return this.showMenu(column, onClosedCallback, (popupSvc, menuEl) => {
       popupSvc.positionPopupByComponent({
         type: 'columnMenu',
-        eventSource,
+        // The header can render again while the menu is open; Community 36.3
+        // gives a resolver for the current button.
+        eventSource: getEventSource?.() ?? eventSource,
         ePopup: menuEl,
         position: 'under',
         keepWithinBounds: true,
       });
-    }, eventSource);
+    }, menuSource(eventSource, getEventSource));
   }
 
   public showMenuAfterMouseEvent(
@@ -126,12 +130,14 @@ export class ColumnMenuFactory extends BeanStub implements NamedBean, IMenuFacto
     _containerType: ContainerType,
     onClosedCallback?: () => void,
     _filtersOnly?: boolean,
+    getEventSource?: () => HTMLElement,
   ): boolean {
     if (!isMenuTarget(column)) return false;
     const suppressed = isColumn(column)
       ? column.getColDef().suppressHeaderMenuButton
       : groupSuppressFlag(column, 'suppressHeaderMenuButton');
     if (suppressed) return false;
+    const target = mouseEvent.target instanceof HTMLElement ? mouseEvent.target : undefined;
     return this.showMenu(column, onClosedCallback, (popupSvc, menuEl) => {
       popupSvc.positionPopupUnderMouseEvent({
         type: 'columnMenu',
@@ -142,13 +148,14 @@ export class ColumnMenuFactory extends BeanStub implements NamedBean, IMenuFacto
         // restored.
         skipObserver: true,
       });
-    }, mouseEvent.target instanceof HTMLElement ? mouseEvent.target : undefined);
+    }, menuSource(target, getEventSource));
   }
 
   public showMenuAfterContextMenuEvent(
     column: unknown,
     mouseEvent?: MouseEvent | null,
     touchEvent?: TouchEvent | null,
+    getEventSource?: () => HTMLElement,
   ): void {
     const event = mouseEvent ?? touchEvent?.touches[0];
     if (!isMenuTarget(column) || !event) return;
@@ -160,7 +167,7 @@ export class ColumnMenuFactory extends BeanStub implements NamedBean, IMenuFacto
     // Once LibreGrid has accepted this header event and opened a column menu,
     // suppress the native browser menu locally instead. Suppressed headers
     // intentionally return above without altering browser behaviour.
-    if (this.showMenuAfterMouseEvent(column, event, 'columnMenu') && mouseEvent) {
+    if (this.showMenuAfterMouseEvent(column, event, 'columnMenu', undefined, undefined, getEventSource) && mouseEvent) {
       mouseEvent.preventDefault();
     }
   }
@@ -179,7 +186,7 @@ export class ColumnMenuFactory extends BeanStub implements NamedBean, IMenuFacto
     column: MenuColumnTarget,
     onClosedCallback: ((event?: Event) => void) | undefined,
     position: (popupSvc: PopupService, menuEl: HTMLElement) => void,
-    anchorToElement?: HTMLElement,
+    source?: MenuSource,
   ): boolean {
     const popupSvc = this.beans.popupSvc as PopupService | undefined;
     if (!popupSvc) return false;
@@ -201,12 +208,16 @@ export class ColumnMenuFactory extends BeanStub implements NamedBean, IMenuFacto
       modal: true,
       closeOnEsc: true,
       ariaLabel: 'Column Menu',
-      ...(anchorToElement ? { anchorToElement, eventSourceToIgnore: anchorToElement } : {}),
+      ...(source ? { anchorToElement: source.anchor, eventSourceToIgnore: source.anchor } : {}),
       afterGuiAttached: () => {
         menuEl.querySelector<HTMLElement>('.lgr-menu-item:not(.lgr-menu-item-disabled)')?.focus();
       },
       closedCallback: (event) => {
         this.activeMenuHideFunc = null;
+        // A pointer event outside the menu closed it: focus stays where the
+        // user put it. Otherwise (Escape, Tab, item chosen) focus goes back to
+        // the header that opened the menu.
+        if (!(event instanceof MouseEvent) && !isTouchEvent(event)) source?.restoreFocus(menuEl);
         rendered?.destroy?.();
         this.fallbackDom?.destroy();
         this.fallbackDom = null;
@@ -248,6 +259,38 @@ export class ColumnMenuFactory extends BeanStub implements NamedBean, IMenuFacto
     });
     return this.fallbackDom.element;
   }
+}
+
+/** The element that opened a menu: popup anchor and focus target on close. */
+interface MenuSource {
+  anchor: HTMLElement | (() => HTMLElement);
+  /** Focuses the source when focus is in `menuEl` or was lost with it. */
+  restoreFocus(menuEl: HTMLElement): void;
+}
+
+/**
+ * Community 36.3 passes `getEventSource`, which gives the current header
+ * element when the header rendered again after the menu opened. Earlier
+ * versions give only the element of the event.
+ */
+function menuSource(element: HTMLElement | undefined, getEventSource?: () => HTMLElement): MenuSource | undefined {
+  if (!getEventSource && !element) return undefined;
+  const resolve = getEventSource ?? (() => element!);
+  return {
+    anchor: getEventSource ?? element!,
+    restoreFocus: (menuEl) => {
+      const active = menuEl.ownerDocument.activeElement;
+      if (active && active !== menuEl.ownerDocument.body && !menuEl.contains(active)) return;
+      const target = resolve();
+      if (!target?.isConnected) return;
+      const focusable = target.closest<HTMLElement>('[tabindex]') ?? target;
+      focusable.focus({ preventScroll: true });
+    },
+  };
+}
+
+function isTouchEvent(event: unknown): boolean {
+  return typeof TouchEvent !== 'undefined' && event instanceof TouchEvent;
 }
 
 function isColumn(value: unknown): value is Column {

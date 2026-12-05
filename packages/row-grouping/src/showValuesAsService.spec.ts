@@ -472,7 +472,7 @@ describe('ShowValuesAsService', () => {
       const items = bean.getMenuItems(col, () => '');
       items.find((i) => i.name === '% of Grand Total')!.action!({} as never);
       expect(col.showValuesAs?.type).toBe('percentOfGrandTotal');
-      expect(col.dispatchStateUpdatedEvent).toHaveBeenCalledWith('showValuesAs');
+      expect(col.dispatchStateUpdatedEvent).toHaveBeenCalledWith('showValuesAs', 'columnMenu');
 
       items[0].action!({} as never);
       expect(col.showValuesAs).toBeNull();
@@ -622,8 +622,16 @@ describe('ShowValuesAsService', () => {
       const col = makeColumn({ showValuesAsDef: { precision: 2 } });
       bean.setColumnShowValuesAs(col, 'percentOfGrandTotal');
       expect(col.showValuesAs?.type).toBe('percentOfGrandTotal');
-      expect(col.dispatchStateUpdatedEvent).toHaveBeenCalledWith('showValuesAs');
+      expect(col.dispatchStateUpdatedEvent).toHaveBeenCalledWith('showValuesAs', 'api');
       expect(gridApi.refreshCells).toHaveBeenCalledWith({ force: true });
+      destroy();
+    });
+
+    it('passes the given event source to the column state event', () => {
+      const { bean, destroy } = harness();
+      const col = makeColumn();
+      bean.setColumnShowValuesAs(col, 'percentOfGrandTotal', 'contextMenu');
+      expect(col.dispatchStateUpdatedEvent).toHaveBeenCalledWith('showValuesAs', 'contextMenu');
       destroy();
     });
 

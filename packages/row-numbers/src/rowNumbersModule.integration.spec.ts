@@ -11,6 +11,10 @@ import {
 } from 'ag-grid-community';
 import { CellSelectionModule } from '@libregrid/cell-selection';
 import { RowNumbersModule } from './rowNumbersModule';
+import { agGridAtLeast } from '@libregrid/core/testing';
+
+/** Specs of behaviour added in ag-grid-community 36.3; skipped on 36.1 and 36.2. */
+const AG_36_3 = agGridAtLeast('36.3');
 
 const DATA = [
   { a: 1, b: 'one' },
@@ -64,6 +68,15 @@ function dispatchTouchStart(target: HTMLElement, x = 0, y = 0): void {
   target.dispatchEvent(event);
 }
 
+/**
+ * Community 36.3 holds a touch press until a `click` on the same target
+ * confirms it as a tap (a scroll never confirms it). Send both.
+ */
+function tap(target: HTMLElement): void {
+  dispatchTouchStart(target);
+  target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+}
+
 afterEach(() => {
   api?.destroy();
   api = undefined;
@@ -89,11 +102,32 @@ describe('RowNumbersModule', () => {
     expect(col?.getMinWidth()).toBe(80);
   });
 
+  it.skipIf(!AG_36_3)('keeps a user-set width across option updates until a new width is set, and resets to the colDef width', async () => {
+    const grid = await makeGrid({ rowNumbers: { width: 100, resizable: true } });
+    const width = () => grid.getColumn(ROW_NUMBERS_COLUMN_ID)?.getActualWidth();
+    grid.applyColumnState({ state: [{ colId: ROW_NUMBERS_COLUMN_ID, width: 150 }] });
+    expect(width()).toBe(150);
+
+    // Same width: the user width stays.
+    grid.setGridOption('rowNumbers', { width: 100, resizable: true, headerTooltip: 'rows' });
+    expect(width()).toBe(150);
+    // A width below minWidth: the user width stays.
+    grid.setGridOption('rowNumbers', { width: 30, resizable: true });
+    expect(width()).toBe(150);
+    // A different width of at least minWidth: it applies.
+    grid.setGridOption('rowNumbers', { width: 120, resizable: true });
+    expect(width()).toBe(120);
+
+    grid.applyColumnState({ state: [{ colId: ROW_NUMBERS_COLUMN_ID, width: 170 }] });
+    grid.resetColumnState();
+    expect(width()).toBe(120);
+  });
+
   it('selects the whole visible row when a number is clicked with cell selection', async () => {
     const grid = await makeGrid({ rowNumbers: true, cellSelection: true });
     // jsdom exposes touchstart (not pointerdown/mousedown) to Community's
     // row-container listeners; a primary press carries no button.
-    dispatchTouchStart(rowNumberCell(1));
+    tap(rowNumberCell(1));
     await vi.waitFor(() => expect(grid.getCellRanges()).toHaveLength(1));
     const range = grid.getCellRanges()[0];
     expect(range?.startRow?.rowIndex).toBe(1);
@@ -104,7 +138,7 @@ describe('RowNumbersModule', () => {
 
   it('does not extend the selection to the row when suppressed', async () => {
     const grid = await makeGrid({ rowNumbers: { suppressCellSelectionIntegration: true }, cellSelection: true });
-    dispatchTouchStart(rowNumberCell(0));
+    tap(rowNumberCell(0));
     await vi.waitFor(() => expect(grid.getCellRanges().length).toBeGreaterThan(0));
     for (const range of grid.getCellRanges()) {
       const ids = range.columns.map((c) => c.getColId());

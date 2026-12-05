@@ -6,6 +6,10 @@ import { ClipboardModule } from '@libregrid/clipboard';
 import { RowGroupingModule } from '@libregrid/row-grouping';
 import { CalculatedColumnsModule } from './calculatedColumnsModule';
 import { FormulasModule } from '@libregrid/formulas';
+import { agGridAtLeast } from '@libregrid/core/testing';
+
+/** Specs of behaviour added in ag-grid-community 36.3; skipped on 36.1 and 36.2. */
+const AG_36_3 = agGridAtLeast('36.3');
 
 const DATA = [
   { a: 10, b: 4, c: 2 },
@@ -374,6 +378,94 @@ describe('CalculatedColumnsModule (integration)', () => {
     const cells = Array.from(host!.querySelectorAll('.ag-row .ag-cell[col-id="double"]')).map((el) => el.textContent?.trim());
     expect(cells).toContain('8'); // group x: (1*2)+(3*2)
     expect(cells).toContain('10'); // group y
+  });
+
+  it.skipIf(!AG_36_3)('shows formula error codes without passing them to the valueFormatter', async () => {
+    const valueFormatter = vi.fn((p: { value: unknown }) => `fmt:${String(p.value)}`);
+    await makeGrid({
+      columnDefs: [
+        { field: 'a' },
+        { colId: 'div', calculatedExpression: '[a] / 0', valueFormatter },
+        { colId: 'ok', calculatedExpression: '[a] * 2', valueFormatter },
+      ],
+    });
+    await vi.waitFor(() => expect(cellText(0, 'div')).toBe('#DIV/0!'));
+    expect(cellText(0, 'ok')).toBe('fmt:20');
+    expect(valueFormatter.mock.calls.some(([p]) => p.value === '#DIV/0!')).toBe(false);
+  });
+
+  it.skipIf(!AG_36_3)('exposes openAddCalculatedColumnDialog and openCalculatedColumnDialog on the grid API', async () => {
+    const grid = await makeGrid();
+    await vi.waitFor(() => expect(cellText(0, 'sum')).toBe('14'));
+
+    // No source column: the new column goes last.
+    grid.openAddCalculatedColumnDialog();
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    typeExpression('[a] * [c]');
+    await vi.waitFor(() => expect(cellText(0, 'lgr-calc-1')).toBe('20'));
+    const headerIds = visualHeaderIds();
+    expect(headerIds[headerIds.length - 1]).toBe('lgr-calc-1');
+    dialog()!.querySelector<HTMLElement>('.lgr-calc-dialog-close')!.click();
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+
+    // A source column places the new column after it.
+    grid.openAddCalculatedColumnDialog('a');
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    typeExpression('[b] + 1');
+    await vi.waitFor(() => expect(cellText(0, 'lgr-calc-2')).toBe('5'));
+    const ids = visualHeaderIds();
+    expect(ids[ids.indexOf('a') + 1]).toBe('lgr-calc-2');
+    dialog()!.querySelector<HTMLElement>('.lgr-calc-dialog-close')!.click();
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+
+    // Edit opens only for calculated columns.
+    grid.openCalculatedColumnDialog('a');
+    expect(dialog()).toBeNull();
+    grid.openCalculatedColumnDialog('sum');
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    expect(expressionInput().value).toContain('+');
+  });
+
+  it.skipIf(!AG_36_3)('refreshCalculatedColumns recalculates values through the grid API', async () => {
+    const rowData = DATA.map((row) => ({ ...row }));
+    const grid = await makeGrid({ rowData });
+    await vi.waitFor(() => expect(cellText(0, 'sum')).toBe('14'));
+    // Mutate the data in place: nothing tells the grid until the refresh.
+    rowData[0]!.a = 100;
+    grid.refreshCalculatedColumns({ columns: ['sum'] });
+    await vi.waitFor(() => expect(cellText(0, 'sum')).toBe('104'));
+    // Unknown and non-calculated keys are ignored without error.
+    expect(() => grid.refreshCalculatedColumns({ columns: ['a', 'nope'] })).not.toThrow();
+    expect(() => grid.refreshCalculatedColumns()).not.toThrow();
+  });
+
+  it.skipIf(!AG_36_3)('round-trips a saved expression error through Grid State and drops it once stale', async () => {
+    const error = { expression: '[a] + [b]', reason: 'customValidation' as const, messages: ['No'] };
+    const grid = await makeGrid({
+      initialState: {
+        userColumns: [
+          {
+            colId: 'sum',
+            type: 'calculated',
+            properties: [{ property: 'calculatedExpression', value: '[a] + [b]' }],
+            calculatedExpressionError: error,
+          },
+        ],
+      },
+    });
+    await vi.waitFor(() => expect(cellText(0, 'sum')).toBe('14'));
+    const saved = () =>
+      (grid.getState().userColumns ?? []).find((c) => c.colId === 'sum')?.calculatedExpressionError;
+    expect(saved()).toEqual(error);
+    // An unchanged expression keeps its saved error across a refresh.
+    grid.refreshCalculatedColumns();
+    expect(saved()).toEqual(error);
+    // Editing the expression drops the error.
+    grid.openCalculatedColumnDialog('sum');
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    typeExpression('[a] + 1');
+    await vi.waitFor(() => expect(cellText(0, 'sum')).toBe('11'));
+    expect(saved()).toBeUndefined();
   });
 
   it('coexists with per-cell formulas regardless of registration order', async () => {

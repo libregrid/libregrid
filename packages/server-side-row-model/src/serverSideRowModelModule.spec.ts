@@ -242,6 +242,57 @@ describe('ServerSideRowModelModule', () => {
     expect(api.getDisplayedRowAtIndex(0)?.data).toEqual({ id: 'recovered', name: 'Recovered' });
   });
 
+  it('ignores a second success or fail call for the same full-store request', async () => {
+    ModuleRegistry.registerModules([AllCommunityModule, ServerSideRowModelModule]);
+    let loads = 0;
+    const element = document.createElement('div');
+    document.body.appendChild(element);
+
+    api = createGrid(element, {
+      rowModelType: 'serverSide',
+      columnDefs: [{ field: 'name' }],
+      serverSideDatasource: {
+        getRows(params) {
+          loads += 1;
+          params.success({ rowData: [{ id: 'first', name: 'First' }], rowCount: 1 });
+          params.fail();
+          params.success({ rowData: [{ id: 'late', name: 'Late' }, { id: 'later', name: 'Later' }], rowCount: 2 });
+        },
+      },
+    });
+
+    await vi.waitFor(() => expect(api?.getDisplayedRowCount()).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(loads).toBe(1);
+    expect(api.getDisplayedRowCount()).toBe(1);
+    expect(api.getDisplayedRowAtIndex(0)?.data).toEqual({ id: 'first', name: 'First' });
+  });
+
+  it('ignores a fail call after a partial block load succeeds', async () => {
+    ModuleRegistry.registerModules([AllCommunityModule, ServerSideRowModelModule]);
+    const element = document.createElement('div');
+    element.style.height = '200px';
+    document.body.appendChild(element);
+
+    api = createGrid(element, {
+      rowModelType: 'serverSide',
+      cacheBlockSize: 2,
+      maxBlocksInCache: 2,
+      columnDefs: [{ field: 'name' }],
+      serverSideDatasource: {
+        getRows(params) {
+          const start = params.request.startRow ?? 0;
+          params.success({ rowData: [{ id: String(start), name: 'Row' }, { id: String(start + 1), name: 'Row' }], rowCount: 10 });
+          params.fail();
+        },
+      },
+    });
+
+    await vi.waitFor(() => expect(api?.getCacheBlockState()).toEqual(expect.objectContaining({ '0': { pageStatus: 'loaded' } })));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(api.getCacheBlockState()).toEqual(expect.objectContaining({ '0': { pageStatus: 'loaded' } }));
+  });
+
   it('uses range requests for partial blocks', async () => {
     ModuleRegistry.registerModules([AllCommunityModule, ServerSideRowModelModule]);
     const requests: IServerSideGetRowsRequest[] = [];

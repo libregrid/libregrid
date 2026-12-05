@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { RowNode, SelectionEventSourceType } from 'ag-grid-community';
+import type { AgColumn, RowNode, SelectionEventSourceType } from 'ag-grid-community';
 import { ServerSideSelectionService } from './serverSideSelectionService';
 
 interface FakeNodeOptions {
@@ -335,6 +335,46 @@ describe('ServerSideSelectionService unit behavior', () => {
     expect(setNodesSelected).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ keepDescendants: expect.anything() }),
     );
+  });
+
+  it('passes the event column to inferNodeSelections', () => {
+    const node = fakeNode({ id: 'a' });
+    const { service } = createHarness([node]);
+    const internals = internal(service);
+    internals.isRowSelectionBlocked = vi.fn(() => false);
+    internals.inferNodeSelections = vi.fn(() => null);
+    const event = { shiftKey: true, metaKey: false, ctrlKey: true } as KeyboardEvent;
+    const column = { getColId: () => 'select' } as unknown as AgColumn;
+
+    service.handleSelectionEvent(event, node, 'spaceKey', column);
+    expect(internals.inferNodeSelections).toHaveBeenLastCalledWith(node, true, true, 'spaceKey', column);
+    service.handleSelectionEvent(event, node, 'rowClicked');
+    expect(internals.inferNodeSelections).toHaveBeenLastCalledWith(node, true, true, 'rowClicked', undefined);
+  });
+
+  it('reports a sole selection over the loaded rows', () => {
+    const group = fakeNode({ id: 'group', group: true });
+    const child = fakeNode({ id: 'child', parent: group });
+    const other = fakeNode({ id: 'other' });
+    const { service } = createHarness([group, child, other]);
+    const isSole = (node: RowNode) =>
+      (service as unknown as { isSoleSelection(node: RowNode): boolean }).isSoleSelection(node);
+
+    expect(isSole(other)).toBe(false);
+    setSelected(other, true);
+    expect(isSole(other)).toBe(true);
+    setSelected(child, true);
+    expect(isSole(other)).toBe(false);
+
+    // A group that selects its descendants: its selected children do not count.
+    setSelected(other, false);
+    setSelected(group, true);
+    expect(isSole(group)).toBe(false);
+    internal(service).groupSelectsDescendants = true;
+    expect(isSole(group)).toBe(true);
+    expect(isSole(child)).toBe(true);
+    setSelected(other, true);
+    expect(isSole(group)).toBe(false);
   });
 
   it('calculates select-all state across all, filtered and current-page scopes', () => {

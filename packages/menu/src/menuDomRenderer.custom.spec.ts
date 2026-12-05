@@ -99,4 +99,49 @@ describe('custom menu item components', () => {
     menu.destroy();
     menu.element.remove();
   });
+
+  it('gives custom component rows the ARIA role of a checkable item', () => {
+    const menu = createMenuDom(
+      'context',
+      [{ name: 'Custom', menuItem: class {}, checked: true }],
+      { column: null, node: null, value: null, api: {} as never },
+      { closeAll: vi.fn(), resolveComponent: vi.fn(() => new FakeItem()) },
+    );
+    const row = menu.element.querySelector<HTMLElement>('.lgr-menu-item');
+    expect(row?.getAttribute('role')).toBe('menuitemcheckbox');
+    expect(row?.getAttribute('aria-checked')).toBe('true');
+    menu.destroy();
+  });
+});
+
+describe('menu item ARIA roles', () => {
+  const rows = (items: Parameters<typeof createMenuDom>[1]) => {
+    const menu = createMenuDom('context', items, { column: null, node: null, value: null, api: {} as never }, { closeAll: vi.fn() });
+    return [...menu.element.querySelectorAll<HTMLElement>('.lgr-menu-item')].map((row) => [
+      row.getAttribute('role'),
+      row.getAttribute('aria-checked'),
+    ]);
+  };
+
+  it('uses menuItemRole for checkable items and menuitem otherwise', () => {
+    expect(
+      rows([
+        { name: 'Plain' },
+        { name: 'Checked', checked: true },
+        { name: 'Unchecked', checked: false },
+        { name: 'Radio', checked: true, menuItemRole: 'menuitemradio' },
+        { name: 'Radio off', checked: false, menuItemRole: 'menuitemradio' },
+        { name: 'Not announced', checked: true, menuItemRole: 'menuitem' },
+        { name: 'Ignored role', menuItemRole: 'menuitemradio' },
+      ]),
+    ).toEqual([
+      ['menuitem', null],
+      ['menuitemcheckbox', 'true'],
+      ['menuitemcheckbox', 'false'],
+      ['menuitemradio', 'true'],
+      ['menuitemradio', 'false'],
+      ['menuitem', null],
+      ['menuitem', null],
+    ]);
+  });
 });

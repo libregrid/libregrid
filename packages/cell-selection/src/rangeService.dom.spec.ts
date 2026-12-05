@@ -33,7 +33,7 @@ describe('RangeService renderer integration', () => {
     expect(toggleCss).toHaveBeenCalledWith('ag-cell-range-top', true);
     expect(headerToggle).toHaveBeenLastCalledWith('ag-header-cell-range-selected', true);
     expect(cellGui.querySelector('.lgr-fill-handle')).not.toBeNull();
-    feature.updateRangeBordersIfRangeCount();
+    feature.onDisplayedColumnsChanged();
     feature.onCellSelectionChanged();
     feature.unsetComp();
     feature.setComp({ toggleCss });
@@ -43,6 +43,64 @@ describe('RangeService renderer integration', () => {
     expect(cellGui.querySelector('.lgr-fill-handle')).toBeNull();
     expect(destroy).toHaveBeenCalledOnce();
     feature.destroy();
+  });
+
+  it('repaints borders when the displayed columns change', () => {
+    const columns = ['a', 'b'].map((id) => ({
+      getColId: () => id,
+      getColDef: () => ({ field: id }),
+    }));
+    const { bean } = makeBeanHarness(RangeService, {
+      beans: { gridApi: { getAllGridColumns: () => columns } },
+    });
+    const toggleCss = vi.fn();
+    const feature = bean.createCellRangeFeature({
+      rowNode: { rowIndex: 0, rowPinned: null },
+      column: columns[1],
+      eGui: document.createElement('div'),
+    });
+    feature.setComp({ toggleCss });
+    bean.setCellRange({ rowStartIndex: 0, rowEndIndex: 0, columnStart: 'a', columnEnd: 'b' });
+    toggleCss.mockClear();
+
+    feature.onDisplayedColumnsChanged();
+    expect(toggleCss).toHaveBeenCalledWith('ag-cell-range-right', true);
+    expect(toggleCss).toHaveBeenCalledWith('ag-cell-range-left', false);
+  });
+
+  it('puts the same handle back on the cell after the value parent is cleared', () => {
+    const column = { getColId: () => 'a', getColDef: () => ({ field: 'a' }) };
+    const { bean } = makeBeanHarness(RangeService, {
+      gridOptions: { cellSelection: { handle: { mode: 'fill' } } },
+      beans: { gridApi: { getAllGridColumns: () => [column] } },
+    });
+    const cell = document.createElement('div');
+    const value = document.createElement('span');
+    cell.append(value);
+    const feature = bean.createCellRangeFeature({
+      rowNode: { rowIndex: 0, rowPinned: null },
+      column,
+      eGui: cell,
+    });
+    feature.setComp({ toggleCss: vi.fn() });
+    bean.setCellRange({ rowStartIndex: 0, rowEndIndex: 0, columnStart: 'a', columnEnd: 'a' });
+    const handle = cell.querySelector('.lgr-fill-handle');
+    expect(handle).not.toBeNull();
+
+    // A child value parent: the handle stays where it is.
+    feature.reattachHandle(value);
+    expect(cell.querySelector('.lgr-fill-handle')).toBe(handle);
+
+    // The cell is the value parent: Community clears it, then asks for the handle back.
+    cell.textContent = 'new value';
+    expect(cell.querySelector('.lgr-fill-handle')).toBeNull();
+    feature.reattachHandle(cell);
+    expect(cell.querySelector('.lgr-fill-handle')).toBe(handle);
+
+    // No handle shown: nothing to put back.
+    bean.removeAllCellRanges();
+    feature.reattachHandle(cell);
+    expect(cell.querySelector('.lgr-fill-handle')).toBeNull();
   });
 
   it('renders a resize rather than fill handle when range mode is selected', () => {

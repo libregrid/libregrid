@@ -1,5 +1,7 @@
 import {
   ROW_NUMBERS_COLUMN_ID,
+  isRowNumberCol,
+  type AgColumn,
   type CellPosition,
   type ColDef,
   type ColumnEventType,
@@ -8,6 +10,7 @@ import {
   type IRowNumbersRowResizeFeature,
   type NamedBean,
   type RowNumbersOptions,
+  type RowPinnedType,
   type ValueGetterFunc,
   _BaseSingleColService,
 } from 'ag-grid-community';
@@ -119,10 +122,41 @@ export class RowNumbersService extends _BaseSingleColService implements IRowNumb
     };
   }
 
+  /**
+   * Keep the width the user resized the column to, unless the update sets a
+   * different `width` of at least `minWidth` (spec: `RowNumbersOptions.width`).
+   * The kept width is clamped to the new `minWidth` and `maxWidth`.
+   */
+  protected override keepsColDefWidth(col: AgColumn, width: number, prevWidth: number | undefined): boolean {
+    return col.isUserSized() && (width === prevWidth || width < col.minWidth);
+  }
+
+  /**
+   * Community calls this during a column state reset, after it applies the
+   * colDef state of the user columns (the row-number column is not part of
+   * that state). Restore the colDef width. The column does not auto-size
+   * (`suppressAutoSize`), so there is no measured width to clear.
+   */
+  public resetColumnState(source: ColumnEventType): void {
+    this.column?.resetActualWidth(source);
+  }
+
   /** Rebuild the column (or its colDef) after the `rowNumbers` option changed. */
   private onOptionsChanged(source: ColumnEventType): void {
-    this.refreshColDef(source);
-    this.beans.colModel.refreshAll(source);
+    // One column update (36.3+): listeners see the new colDef and the
+    // refreshed column set together, and the refresh runs once at the end.
+    // 36.1 and 36.2 have no column update batching, so the calls are optional.
+    const colModel = this.beans.colModel as typeof this.beans.colModel & {
+      beginColUpdate?: () => void;
+      endColUpdate?: () => void;
+    };
+    colModel.beginColUpdate?.();
+    try {
+      this.refreshColDef(source);
+      colModel.refreshAll(source);
+    } finally {
+      colModel.endColUpdate?.();
+    }
     // The resizer is a per-cell feature created when the cell component is
     // attached, not when the column model refreshes: toggling it requires the
     // existing cells to be re-created (redraw destroys and rebuilds every row,
@@ -189,6 +223,47 @@ export class RowNumbersService extends _BaseSingleColService implements IRowNumb
    */
   public handleKeyDownOnCell(_cell: CellPosition, _event: KeyboardEvent): boolean {
     return false;
+  }
+
+  /**
+   * Space or Enter on the focused row-number header selects every cell
+   * (interface doc). Community calls this for every column header, after it
+   * applies `suppressHeaderKeyboardEvent`, so other columns are ignored here.
+   */
+  public handleKeyDownOnHeader(column: AgColumn, event: KeyboardEvent): void {
+    if (!isRowNumberCol(column) || (event.key !== ' ' && event.key !== 'Enter')) {
+      return;
+    }
+    const rangeSvc = this.beans.rangeSvc;
+    if (!rangeSvc || !this.isCellSelectionEnabled()) {
+      return;
+    }
+    const api = this.beans.gridApi;
+    const columns = api.getAllDisplayedColumns();
+    const topCount = api.getPinnedTopRowCount();
+    const bottomCount = api.getPinnedBottomRowCount();
+    const rowCount = api.getDisplayedRowCount();
+    if (!columns.length || topCount + rowCount + bottomCount === 0) {
+      return;
+    }
+    event.preventDefault();
+    // The same columns a row-number click selects, over every row: from the
+    // first row of the first section that has rows to the last row of the last one.
+    const sections: [RowPinnedType, number][] = [
+      ['top', topCount],
+      [null, rowCount],
+      ['bottom', bottomCount],
+    ];
+    const withRows = sections.filter(([, count]) => count > 0);
+    const [startPinned] = withRows[0]!;
+    const [endPinned, endCount] = withRows.at(-1)!;
+    rangeSvc.setCellRange({
+      rowStartIndex: 0,
+      rowStartPinned: startPinned,
+      rowEndIndex: endCount - 1,
+      rowEndPinned: endPinned,
+      columns,
+    });
   }
 
   /**

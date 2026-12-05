@@ -13,6 +13,10 @@ import {
   type GridOptions,
 } from 'ag-grid-community';
 import { RowGroupingModule } from './rowGroupingModule';
+import { agGridAtLeast } from '@libregrid/core/testing';
+
+/** Specs of behaviour added in ag-grid-community 36.3; skipped on 36.1 and 36.2. */
+const AG_36_3 = agGridAtLeast('36.3');
 
 ModuleRegistry.registerModules([AllCommunityModule, RowGroupingModule]);
 
@@ -195,6 +199,73 @@ describe('groupTotalRow / grandTotalRow (PR 2.4)', () => {
     expect(first.id).toBe(GRAND_TOTAL_ROW_ID);
     expect(api.getCellValue({ rowNode: first, colKey: 'sales' })).toBe(600);
     expect(api.getRowNode(GRAND_TOTAL_ROW_ID)).toBe(first);
+
+    api.destroy();
+    el.remove();
+  });
+
+  it.skipIf(!AG_36_3)('pins the grand total row for pinnedTop / pinnedBottom and keeps it out of the body', async () => {
+    for (const [grandTotalRow, getRow, getCount] of [
+      ['pinnedTop', (api: GridApi) => api.getPinnedTopRow(0), (api: GridApi) => api.getPinnedTopRowCount()],
+      ['pinnedBottom', (api: GridApi) => api.getPinnedBottomRow(0), (api: GridApi) => api.getPinnedBottomRowCount()],
+    ] as const) {
+      const { api, el } = bootGrid({
+        columnDefs: [
+          { field: 'country', rowGroup: true },
+          { field: 'sales', aggFunc: 'sum' },
+        ],
+        rowData: ROW_DATA,
+        grandTotalRow,
+        getRowId: (params) => params.data.city,
+      });
+
+      await vi.waitFor(() => expect(getCount(api)).toBe(1));
+      const pinned = getRow(api)!;
+      expect(pinned.footer).toBe(true);
+      expect(pinned.level).toBe(-1);
+      expect(api.getCellValue({ rowNode: pinned, colKey: 'sales' })).toBe(600);
+      const body = Array.from({ length: api.getDisplayedRowCount() }, (_, i) => api.getDisplayedRowAtIndex(i)!);
+      expect(body.some((n) => n.footer)).toBe(false);
+
+      // The pinned copy follows a data update.
+      api.applyTransaction({ add: [{ country: 'UK', city: 'Leeds', sales: 50 }] });
+      await vi.waitFor(() => expect(api.getCellValue({ rowNode: getRow(api)!, colKey: 'sales' })).toBe(650));
+      const container = grandTotalRow === 'pinnedTop' ? '.ag-grid-pinned-top-rows-container' : '.ag-grid-pinned-bottom-rows-container';
+      await vi.waitFor(() =>
+        expect([...el.querySelectorAll(`${container} .ag-cell[col-id="sales"]`)].map((c) => c.textContent)).toEqual(['650']),
+      );
+
+      // Back to an inline total: the pinned row goes and the body gets it.
+      api.setGridOption('grandTotalRow', 'bottom');
+      await vi.waitFor(() => expect(getCount(api)).toBe(0));
+      const last = api.getDisplayedRowAtIndex(api.getDisplayedRowCount() - 1)!;
+      expect(last.footer).toBe(true);
+      expect(last.id).toBe(GRAND_TOTAL_ROW_ID);
+
+      api.destroy();
+      el.remove();
+    }
+  });
+
+  it.skipIf(!AG_36_3)('lets the user pin an inline grand total row, which then also stays in the body', async () => {
+    const { api, el } = bootGrid({
+      columnDefs: [
+        { field: 'country', rowGroup: true },
+        { field: 'sales', aggFunc: 'sum' },
+      ],
+      rowData: ROW_DATA,
+      grandTotalRow: 'bottom',
+      enableRowPinning: true,
+      initialState: { rowPinning: { top: [GRAND_TOTAL_ROW_ID], bottom: [] } },
+    });
+
+    await vi.waitFor(() => expect(api.getPinnedTopRowCount()).toBe(1));
+    const pinned = api.getPinnedTopRow(0)!;
+    expect(pinned.footer).toBe(true);
+    expect(api.getCellValue({ rowNode: pinned, colKey: 'sales' })).toBe(600);
+    const last = api.getDisplayedRowAtIndex(api.getDisplayedRowCount() - 1)!;
+    expect(last.id).toBe(GRAND_TOTAL_ROW_ID);
+    expect(api.getState().rowPinning?.top).toEqual([GRAND_TOTAL_ROW_ID]);
 
     api.destroy();
     el.remove();

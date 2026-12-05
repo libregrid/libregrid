@@ -8,6 +8,7 @@ import {
   type RowNode,
   type VerticalSection,
   _createRowNodeSibling,
+  _getClientSideRowModel,
   _getGrandTotalRow,
   _getGroupTotalRowCallback,
 } from 'ag-grid-community';
@@ -39,11 +40,9 @@ import {
  * documented default (ag-grid.com: "the auto group column cell displays
  * 'Total' in footer rows"). Implemented here for interface completeness only.
  *
- * Known gap (documented, not guessed at): `grandTotalRow: 'pinnedTop' |
- * 'pinnedBottom'` is not supported — pinning a total row requires routing it
- * through the pinned row model, a separate seam this PR doesn't touch. Only
- * the inline `'top'` / `'bottom'` values render a total row; see
- * `docs/parity/aggregation.md`.
+ * `grandTotalRow: 'pinnedTop' | 'pinnedBottom'` keeps the total row out of
+ * the body: `FlattenStage` gives it to the pinned row model through
+ * `getGrandTotalNode`, and the pinned row model pins it.
  *
  * @feature Row Grouping -> Aggregation (Total Rows)
  * @gridOption groupTotalRow
@@ -51,6 +50,12 @@ import {
  */
 export class FooterService extends BeanStub implements IFooterService, NamedBean {
   beanName = 'footerSvc' as const;
+
+  public postConstruct(): void {
+    // A transaction redraws only the body rows, so the pinned copy of the
+    // grand total row needs its own refresh to show the new aggregate.
+    this.addManagedEventListeners({ modelUpdated: () => this.refreshPinnedGrandTotal() });
+  }
 
   public addTotalRows(
     startIndex: number,
@@ -96,6 +101,21 @@ export class FooterService extends BeanStub implements IFooterService, NamedBean
     return formattedValue ?? (value == null ? '' : String(value));
   }
 
+  /**
+   * The root's total row while `grandTotalRow` is set, else `undefined`.
+   * `FlattenStage` gives it to `pinnedRowModel.setGrandTotalNode` on each
+   * refresh. The pinned row model pins it for `'pinnedTop'`/`'pinnedBottom'`,
+   * or where the user pinned it when `enableRowPinning` is set.
+   */
+  public getGrandTotalNode(rootNode: RowNode): RowNode | undefined {
+    return _getGrandTotalRow(this.gos) ? this.getOrCreateFooter(rootNode) : undefined;
+  }
+
+  private refreshPinnedGrandTotal(): void {
+    const pinned = _getClientSideRowModel(this.beans)?.rootNode?.sibling?.pinnedSibling;
+    if (pinned?.rowPinned) this.beans.rowRenderer?.refreshRowByNode(pinned);
+  }
+
   private getGrandTotalPosition(): VerticalSection | undefined {
     const raw = _getGrandTotalRow(this.gos);
     return raw === 'top' || raw === 'bottom' ? raw : undefined;
@@ -125,6 +145,8 @@ export class FooterService extends BeanStub implements IFooterService, NamedBean
     // reference every call rather than trusting the snapshot taken at
     // creation time.
     footer.aggData = node.aggData;
+    // The pinned copy of a pinned total row is made once, so it needs the same re-sync.
+    if (footer.pinnedSibling) footer.pinnedSibling.aggData = node.aggData;
     return footer;
   }
 }

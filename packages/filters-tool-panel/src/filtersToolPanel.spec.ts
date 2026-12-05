@@ -262,6 +262,78 @@ describe('FiltersToolPanel (new card panel)', () => {
     ]);
   });
 
+  it('expands and collapses filter cards by id or all at once', () => {
+    const onStateUpdated = vi.fn();
+    const panel = new FiltersToolPanel();
+    panel.init({
+      api: api(),
+      onStateUpdated,
+      initialState: {
+        filters: [
+          { colId: 'country', expanded: false },
+          { colId: 'age', expanded: false },
+        ],
+      },
+    });
+
+    panel.expandFilterCards(['age', 'unknown']);
+    expect(panel.getState().filters).toEqual([
+      { colId: 'country', expanded: false },
+      { colId: 'age', expanded: true },
+    ]);
+    expect(cards(panel)[1]!.classList.contains('lgr-filter-card-expanded')).toBe(true);
+    expect(onStateUpdated).toHaveBeenCalled();
+
+    panel.expandFilterCards();
+    expect(panel.getState().expandedColIds).toEqual(['country', 'age']);
+    panel.collapseFilterCards(['country']);
+    expect(panel.getState().expandedColIds).toEqual(['age']);
+    panel.collapseFilterCards();
+    expect(panel.getState().expandedColIds).toEqual([]);
+    expect(cards(panel).some((card) => card.classList.contains('lgr-filter-card-expanded'))).toBe(false);
+  });
+
+  it('setFilterCards orders the cards, keeps expansion, and clears removed filters', () => {
+    let model: Record<string, unknown> = { country: { values: ['France'] }, age: { type: 'equals', filter: 3 } };
+    const setFilterModel = vi.fn((next: Record<string, unknown> | null) => {
+      model = next ?? {};
+    });
+    const onFilterChanged = vi.fn();
+    const onStateUpdated = vi.fn();
+    const panel = new FiltersToolPanel();
+    panel.init({
+      api: api({ getFilterModel: () => model, setFilterModel, onFilterChanged }),
+      onStateUpdated,
+      initialState: {
+        filters: [
+          { colId: 'country', expanded: true },
+          { colId: 'age', expanded: false },
+        ],
+      },
+    });
+
+    panel.setFilterCards(['name', 'country', 'name', 'unknown', 'hidden']);
+
+    expect(panel.getState().filters).toEqual([
+      { colId: 'name', expanded: false },
+      { colId: 'country', expanded: true },
+    ]);
+    expect(cards(panel).map((card) => card.dataset['filterId'])).toEqual(['name', 'country']);
+    expect(setFilterModel).toHaveBeenCalledOnce();
+    expect(model).toEqual({ country: { values: ['France'] } });
+    expect(onFilterChanged).toHaveBeenCalledOnce();
+    expect(onStateUpdated).toHaveBeenCalled();
+
+    // No removed card: the filter model is not touched.
+    panel.setFilterCards(['country', 'name']);
+    expect(setFilterModel).toHaveBeenCalledOnce();
+    expect(panel.getState().filters.map((entry) => entry.colId)).toEqual(['country', 'name']);
+
+    panel.setFilterCards([]);
+    expect(cards(panel)).toHaveLength(0);
+    expect(model).toEqual({});
+  });
+
   it('defaults to Cancel/Apply and stages clear/apply/cancel/reset actions when requested', () => {
     const setFilterModel = vi.fn();
     const onFilterChanged = vi.fn();

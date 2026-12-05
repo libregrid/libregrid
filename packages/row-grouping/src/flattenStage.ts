@@ -7,6 +7,7 @@ import {
   type RowNode,
   _getClientSideRowModel,
 } from 'ag-grid-community';
+import type { FooterService } from './footerService';
 
 export class FlattenStage extends BeanStub implements _IRowNodeFlattenStage, NamedBean {
   beanName = 'flattenStage' as const;
@@ -31,6 +32,16 @@ export class FlattenStage extends BeanStub implements _IRowNodeFlattenStage, Nam
     this.beans.masterDetailSvc?.refreshModel({} as RefreshModelParams);
     this.flatten(rootNode, result);
     footerSvc?.addTotalRows(result.length, rootNode, push, true, true, 'bottom');
+    // The pinned row model pins the grand total row from this node on
+    // `modelUpdated`. `setGrandTotalNode` is new in 36.3; earlier versions do
+    // not pin grand totals, so skip the call there.
+    const pinnedRowModel = this.beans.pinnedRowModel as
+      | { setGrandTotalNode?: (node: RowNode | undefined) => void }
+      | undefined;
+    if (pinnedRowModel?.setGrandTotalNode) {
+      const grandTotal = (footerSvc as Partial<FooterService> | undefined)?.getGrandTotalNode?.(rootNode);
+      pinnedRowModel.setGrandTotalNode(grandTotal);
+    }
     return result;
   }
 

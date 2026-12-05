@@ -3,12 +3,19 @@ import {
   type Column,
   type IClipboardCopyParams,
   type IClipboardCopyRowsParams,
+  type IClipboardService,
   type NamedBean,
 } from 'ag-grid-community';
 import { fromDelimited, toDelimited } from './tsv';
 
+type CopyableRange = {
+  startRow: { rowIndex: number };
+  endRow: { rowIndex: number };
+  columns: Column[];
+};
+
 /** Grid-backed Clipboard implementation for range and selected-row copy actions. @feature Clipboard */
-export class GridClipboardService extends BeanStub implements NamedBean {
+export class GridClipboardService extends BeanStub implements IClipboardService, NamedBean {
   public beanName = 'clipboardSvc' as const;
   private lastCopied = '';
 
@@ -46,21 +53,8 @@ export class GridClipboardService extends BeanStub implements NamedBean {
   }
   public copySelectedRangeToClipboard(params?: IClipboardCopyParams): void {
     const api = this.api();
-    const ranges =
-      (
-        this.beans.rangeSvc as unknown as
-          | {
-              getCellRanges(): Array<{
-                startRow?: { rowIndex: number };
-                endRow?: { rowIndex: number };
-                columns: Column[];
-              }>;
-            }
-          | undefined
-      )?.getCellRanges() ?? [];
     const copied: unknown[][] = [];
-    for (const range of ranges) {
-      if (!range?.startRow || !range.endRow) continue;
+    for (const range of this.copyableRanges()) {
       if (copied.length) copied.push([]); // Non-contiguous ranges are TSV blocks separated by a blank row.
       const start = Math.min(range.startRow.rowIndex, range.endRow.rowIndex);
       const end = Math.max(range.startRow.rowIndex, range.endRow.rowIndex);
@@ -73,6 +67,14 @@ export class GridClipboardService extends BeanStub implements NamedBean {
       copied.push(...this.withHeaders(rows, range.columns, params));
     }
     this.write(copied);
+  }
+  /**
+   * Whether a copy acts on a cell range or the selected rows, not on the
+   * focused cell. `copyToClipboard` copies the cell ranges only, so this is
+   * true when there is a range it can copy.
+   */
+  public copiesRangeOrSelectedRows(): boolean {
+    return this.copyableRanges().length > 0;
   }
   public copyRangeDown(): void {
     const range = (
@@ -228,6 +230,22 @@ export class GridClipboardService extends BeanStub implements NamedBean {
     const callback = this.gos.get('processCellForClipboard') as
       ((params: { value: unknown; column: Column; node: unknown }) => unknown) | undefined;
     return callback?.({ value, column, node }) ?? value;
+  }
+  /** The cell ranges a copy reads: the ones with a start and an end row. */
+  private copyableRanges(): CopyableRange[] {
+    const ranges =
+      (
+        this.beans.rangeSvc as unknown as
+          | {
+              getCellRanges(): Array<{
+                startRow?: { rowIndex: number };
+                endRow?: { rowIndex: number };
+                columns: Column[];
+              }>;
+            }
+          | undefined
+      )?.getCellRanges() ?? [];
+    return ranges.filter((range): range is CopyableRange => Boolean(range?.startRow && range.endRow));
   }
   private api() {
     return this.beans.gridApi as unknown as {
