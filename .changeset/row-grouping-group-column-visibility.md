@@ -1,13 +1,16 @@
 ---
+'@libregrid/columns-tool-panel': minor
 '@libregrid/row-grouping': minor
+'@libregrid/core': minor
 ---
 
-Hide a column when it is grouped and show it again when ungrouped via the
-row-group API (`addRowGroupColumns`, `removeRowGroupColumns`,
-`setRowGroupColumns`), matching Community. Implement
+When the user groups a column from the row-group panel, the columns tool panel
+or the column menu, hide it; when the user ungroups it, show it again. This
+matches the documented AG Grid behaviour for user grouping. Implement
 `suppressGroupChangesColumnVisibility` (`true`, `'suppressHideOnGroup'`,
 `'suppressShowOnUngroup'`) and the deprecated `suppressRowGroupHidesColumns` /
 `suppressMakeColumnVisibleAfterUnGroup`.
 
-Behaviour change: grouping through the API now hides the column. Set
-`suppressGroupChangesColumnVisibility: true` to keep the previous behaviour.
+Grouping through the API (`addRowGroupColumns`, `removeRowGroupColumns`,
+`setRowGroupColumns`, column state, `colDef.rowGroup`) does not change column
+visibility. `@libregrid/core` exports `changeRowGroupsFromUi` for UI packages.

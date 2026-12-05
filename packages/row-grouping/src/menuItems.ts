@@ -1,4 +1,5 @@
 import type { Column, GridApi, IRowNode, MenuItemDef } from 'ag-grid-community';
+import { changeRowGroupsFromUi, isRowGroupColumnLocked } from '@libregrid/core';
 import { registerMenuItems, type MenuActionParams } from '@libregrid/menu';
 
 /**
@@ -78,7 +79,7 @@ registerMenuItems([
       return {
         name: `Group by ${column.getColDef().headerName ?? colId}`,
         icon: 'menuAddRowGroup',
-        action: () => api.addRowGroupColumns([colId]),
+        action: () => changeRowGroupsFromUi(api, () => api.addRowGroupColumns([colId])),
       };
     },
   },
@@ -94,7 +95,12 @@ registerMenuItems([
       return {
         name: `Stop grouping by ${column.getColDef().headerName ?? colId}`,
         icon: 'menuRemoveRowGroup',
-        action: () => api.removeRowGroupColumns([colId]),
+        // groupLockGroupColumns: a locked group column cannot be ungrouped from the UI.
+        disabled: isRowGroupColumnLocked(api, colId),
+        action: () => {
+          if (isRowGroupColumnLocked(api, colId)) return;
+          changeRowGroupsFromUi(api, () => api.removeRowGroupColumns([colId]));
+        },
       };
     },
   },

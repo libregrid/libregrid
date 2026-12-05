@@ -10,4 +10,6 @@ export { inheritThemeTokens } from './themeTokens';
 export { assertSingleCoreInstance } from './singletonGuard';
 export { asBean, getUntypedBean } from './untypedBeans';
 export type { IColChooserFactoryShape, IStatusBarSvcShape, ISsrmStoreFactoryShape, IToolbarSvcShape } from './untypedBeans';
+export { changeRowGroupsFromUi, getLockedGroupCount, isRowGroupColumnLocked } from './rowGroupUi';
+export type { RowGroupUiApi } from './rowGroupUi';
 export { VERSION } from './version';

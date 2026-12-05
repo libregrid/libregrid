@@ -1,11 +1,10 @@
 import { Component, type ColDef, type Column, type GridApi } from 'ag-grid-community';
-import { iconSvg } from '@libregrid/core';
-import { getLockedGroupCount } from './groupLock';
+import { changeRowGroupsFromUi, getLockedGroupCount, iconSvg } from '@libregrid/core';
 import { DROP_ZONE_DRAG_OVER_CLASS, registerDropZone } from './dropZoneRegistry';
 
 type RowGroupApi = Pick<GridApi, 'getColumn'> & Partial<Pick<GridApi,
   'getDisplayNameForColumn' | 'getGridOption' | 'getRowGroupColumns' | 'removeRowGroupColumns' |
-  'moveRowGroupColumn' | 'addRowGroupColumns' | 'addEventListener' | 'removeEventListener'
+  'moveRowGroupColumn' | 'addRowGroupColumns' | 'addEventListener' | 'removeEventListener' | 'setColumnsVisible'
 >>;
 type RowGroupColumnDef = Pick<ColDef, 'colId' | 'field' | 'headerName' | 'enableRowGroup' | 'showRowGroup'>;
 type RowGroupColumn = Column & { isAutoRowGroupColumn?: () => boolean };
@@ -64,7 +63,7 @@ export class RowGroupDropZone extends Component {
    */
   public acceptColumns(ids: string[]): number {
     const eligible = ids.filter((id) => this.canAddColumn(id));
-    if (eligible.length > 0) this.api?.addRowGroupColumns?.(eligible);
+    if (eligible.length > 0) changeRowGroupsFromUi(this.api, () => this.api?.addRowGroupColumns?.(eligible));
     return eligible.length;
   }
 
@@ -170,7 +169,9 @@ export class RowGroupDropZone extends Component {
   private removeColumn(column: Column): void {
     const columns = this.getRowGroupColumns();
     if (columns.indexOf(column) < this.getLockedCount(columns.length)) return;
-    if (!this.isFunctionsReadOnly()) this.api?.removeRowGroupColumns?.([column.getColId()]);
+    if (!this.isFunctionsReadOnly()) {
+      changeRowGroupsFromUi(this.api, () => this.api?.removeRowGroupColumns?.([column.getColId()]));
+    }
   }
 
   private moveColumn(fromIndex: number, toIndex: number): void {
