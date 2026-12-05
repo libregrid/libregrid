@@ -11,7 +11,7 @@ import type {
   IToolPanelColumnCompParams,
   IconName,
 } from 'ag-grid-community';
-import { iconSvg } from '@libregrid/core';
+import { changeRowGroupsFromUi, getLockedGroupCount, iconSvg } from '@libregrid/core';
 import {
   attachColumnsToolPanelDragDrop,
   detachColumnsToolPanelDragDrop,
@@ -452,6 +452,10 @@ export class ColumnsToolPanel implements IColumnToolPanel {
     const section = kind === 'group' ? 'row groups' : kind === 'value' ? 'values' : 'pivots';
     const remove = this.createIconButton(`Remove ${name} from ${section}`, 'close', () => this.removeFunctionColumn(column, kind));
     remove.classList.add('lgr-chip-remove');
+    if (this.isGroupLocked(column, kind)) {
+      remove.disabled = true;
+      member.classList.add('lgr-chip-locked');
+    }
     member.append(label, remove);
     return member;
   }
@@ -710,18 +714,27 @@ export class ColumnsToolPanel implements IColumnToolPanel {
       return;
     }
     const add = kind === 'group' ? this.api?.addRowGroupColumns : kind === 'value' ? this.api?.addValueColumns : this.api?.addPivotColumns;
-    add?.call(this.api, [column]);
+    if (kind === 'group') changeRowGroupsFromUi(this.api, () => add?.call(this.api, [column]));
+    else add?.call(this.api, [column]);
+  }
+
+  /** `groupLockGroupColumns`: the leading row-group columns can't be removed from the UI. */
+  private isGroupLocked(column: Column, kind: 'group' | 'value' | 'pivot'): boolean {
+    if (kind !== 'group') return false;
+    const columns = this.getFunctionColumns('group');
+    return columns.indexOf(column) < getLockedGroupCount(this.api?.getGridOption?.('groupLockGroupColumns'), columns.length);
   }
 
   private removeFunctionColumn(column: Column, kind: 'group' | 'value' | 'pivot'): void {
-    if (this.isFunctionsReadOnly()) return;
+    if (this.isFunctionsReadOnly() || this.isGroupLocked(column, kind)) return;
     if (this.isFunctionDeferred(kind)) {
       this.setPendingFunctionColumns(kind, this.getFunctionColumns(kind).filter((current) => current !== column));
       this.render();
       return;
     }
     const remove = kind === 'group' ? this.api?.removeRowGroupColumns : kind === 'value' ? this.api?.removeValueColumns : this.api?.removePivotColumns;
-    remove?.call(this.api, [column]);
+    if (kind === 'group') changeRowGroupsFromUi(this.api, () => remove?.call(this.api, [column]));
+    else remove?.call(this.api, [column]);
   }
 
   private isFunctionsReadOnly(): boolean {
@@ -803,7 +816,10 @@ export class ColumnsToolPanel implements IColumnToolPanel {
           if (columns.length > 0) this.api?.setColumnsPinned(columns, state);
         }
       }
-      if (this.pendingRowGroupColumns) this.api?.setRowGroupColumns?.(this.pendingRowGroupColumns);
+      const pendingRowGroupColumns = this.pendingRowGroupColumns;
+      if (pendingRowGroupColumns) {
+        changeRowGroupsFromUi(this.api, () => this.api?.setRowGroupColumns?.(pendingRowGroupColumns));
+      }
       if (this.pendingValueColumns) this.api?.setValueColumns?.(this.pendingValueColumns);
       if (this.pendingPivotColumns) this.api?.setPivotColumns?.(this.pendingPivotColumns);
     } finally {
