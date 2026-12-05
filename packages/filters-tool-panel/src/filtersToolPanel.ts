@@ -146,6 +146,38 @@ export class FiltersToolPanel implements IFiltersToolPanel, INewFiltersToolPanel
     this.setExpanded(colIds, false);
   }
 
+  /** Expands the cards for `colIds`, or every card when not supplied. */
+  public expandFilterCards(colIds?: string[]): void {
+    this.setExpanded(colIds, true);
+  }
+  /** Collapses the cards for `colIds`, or every card when not supplied. */
+  public collapseFilterCards(colIds?: string[]): void {
+    this.setExpanded(colIds, false);
+  }
+
+  /**
+   * Shows one card for each of `colIds`, in that order. Every other card is
+   * removed and its filter cleared. Existing cards keep their expanded state;
+   * new cards are collapsed. Ids of unknown or not filterable columns, and
+   * repeated ids, are ignored.
+   */
+  public setFilterCards(colIds: string[]): void {
+    const next: string[] = [];
+    for (const id of colIds) {
+      if (next.includes(id)) continue;
+      const def = this.resolveDef(id);
+      if (!def || !def.filter || def.suppressFiltersToolPanel) continue;
+      next.push(id);
+    }
+    const removed = this.cardIds.filter((id) => !next.includes(id));
+    this.clearFilters(removed);
+    for (const id of removed) this.expanded.delete(id);
+    this.cardIds = next;
+    this.syncActiveIds();
+    this.params?.onStateUpdated();
+    this.render();
+  }
+
   public getState(): FiltersToolPanelState & NewFiltersToolPanelState {
     return {
       expandedGroupIds: [],
@@ -297,18 +329,26 @@ export class FiltersToolPanel implements IFiltersToolPanel, INewFiltersToolPanel
   }
 
   private deleteFilter(id: string): void {
-    const api = this.params?.api;
-    const current = { ...(api?.getFilterModel?.() ?? {}) };
-    delete current[id];
-    api?.setFilterModel?.(current);
-    api?.onFilterChanged?.();
-    // Reset the cached instance so its UI matches the cleared model, and
-    // drop the card itself.
-    this.filterInstances.get(id)?.setModel?.(null as never);
+    this.clearFilters([id]);
+    // Drop the card itself.
     this.cardIds = this.cardIds.filter((colId) => colId !== id);
     this.expanded.delete(id);
     this.syncActiveIds();
     this.render();
+  }
+
+  /**
+   * Removes the columns' models from the grid in one filter pass, and resets
+   * their cached instances so the UI matches the cleared model.
+   */
+  private clearFilters(ids: string[]): void {
+    if (ids.length === 0) return;
+    const api = this.params?.api;
+    const current = { ...(api?.getFilterModel?.() ?? {}) };
+    for (const id of ids) delete current[id];
+    api?.setFilterModel?.(current);
+    api?.onFilterChanged?.();
+    for (const id of ids) this.filterInstances.get(id)?.setModel?.(null as never);
   }
 
   private toggleExpanded(id: string): void {

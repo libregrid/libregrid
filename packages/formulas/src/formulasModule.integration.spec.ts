@@ -4,6 +4,10 @@ import { AllCommunityModule, ModuleRegistry, createGrid, type GridApi, type Form
 import { RowGroupingModule } from '@libregrid/row-grouping';
 import { CellSelectionModule } from '@libregrid/cell-selection';
 import { FormulasModule } from './formulasModule';
+import { agGridAtLeast } from '@libregrid/core/testing';
+
+/** Specs of behaviour added in ag-grid-community 36.3; skipped on 36.1 and 36.2. */
+const AG_36_3 = agGridAtLeast('36.3');
 
 const DATA = [
   { id: 'r1', a: 10, b: 4 },
@@ -166,6 +170,20 @@ describe('FormulasModule (integration)', () => {
     // The tooltip itself is Community's hover tooltip component (location
     // 'cellFormula'), not a title attribute — the error class + code are the
     // grid-owned surface verifiable in jsdom.
+  });
+
+  it.skipIf(!AG_36_3)('shows formula error codes without passing them to the valueFormatter', async () => {
+    const valueFormatter = vi.fn((p: { value: unknown }) => `fmt:${String(p.value)}`);
+    await makeGrid({
+      columnDefs: [{ field: 'a' }, { field: 'b' }, { colId: 'total', field: 'total', allowFormula: true, valueFormatter }],
+      rowData: [
+        { id: 'r1', a: 10, b: 0, total: '=A1 / B1' },
+        { id: 'r2', a: 20, b: 5, total: '=A2 / B2' },
+      ],
+    });
+    await vi.waitFor(() => expect(cellText(0, 'total')).toBe('#DIV/0!'));
+    expect(cellText(1, 'total')).toBe('fmt:4');
+    expect(valueFormatter.mock.calls.some(([p]) => p.value === '#DIV/0!')).toBe(false);
   });
 
   it('resolves formulas from an external formulaDataSource without a field', async () => {

@@ -6,6 +6,7 @@ import {
   _isMultiRowSelection,
   _isRowSelection,
   _isUsingNewRowSelectionAPI,
+  type AgColumn,
   type ChangedPath,
   type GridApi,
   type GridOptions,
@@ -192,15 +193,19 @@ export class ServerSideSelectionService extends BaseSelectionService {
     event: MouseEvent | KeyboardEvent,
     rowNode: RowNode,
     source: SelectionEventSourceType,
+    column?: AgColumn,
   ): number {
     if (this.isRowSelectionBlocked(rowNode)) {
       return 0;
     }
+    // `column` is the cell that got the Space key. The base class uses it to
+    // make Space act as a checkbox click on a selection checkbox cell.
     const selection = this.inferNodeSelections(
       rowNode,
       event.shiftKey,
       event.metaKey || event.ctrlKey,
       source,
+      column,
     );
     if (selection === null) {
       return 0;
@@ -271,6 +276,28 @@ export class ServerSideSelectionService extends BaseSelectionService {
       params.event = event;
     }
     return this.setNodesSelected(params);
+  }
+
+  /**
+   * True when `node` is the only selected loaded row. Selected descendants of
+   * `node` do not count when a group selects its descendants. The base class
+   * uses this to let a row click deselect the sole selected row.
+   */
+  protected isSoleSelection(node: RowNode): boolean {
+    if (node.isSelected() !== true) {
+      return false;
+    }
+    let sole = true;
+    this.ssrm.forEachNode((other) => {
+      if (!sole || other === node || other.isSelected() !== true) {
+        return;
+      }
+      if (this.groupSelectsDescendants && (other.group || this.isDescendantOf(node, other))) {
+        return;
+      }
+      sole = false;
+    });
+    return sole;
   }
 
   private isManualPinnedRow(rowNode: RowNode): boolean {

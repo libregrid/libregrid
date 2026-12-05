@@ -46,6 +46,17 @@ export type FormulaErrorCode =
   | '#DIV/0!'
   | '#ERROR!';
 
+/** Every {@link FormulaErrorCode}, for checks on rendered cell values. */
+export const FORMULA_ERROR_CODES: ReadonlySet<string> = new Set<FormulaErrorCode>([
+  '#REF!',
+  '#NAME?',
+  '#CIRCREF!',
+  '#PARSE!',
+  '#VALUE!',
+  '#DIV/0!',
+  '#ERROR!',
+]);
+
 /** Spreadsheet-style formula error. `code` is the cell-rendered text. */
 export class FormulaError extends Error {
   public constructor(

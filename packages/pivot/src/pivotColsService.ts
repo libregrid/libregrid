@@ -22,10 +22,15 @@ export class PivotColsService extends BeanStub implements IPivotColsService, Nam
 
   public get pendingChanged(): Set<AgColumn> | null { return this.pending; }
 
-  public extractCol(column: AgColumn, colIsNew: boolean): void {
-    if (!column.primary || !wantsPivot(column, colIsNew)) return;
+  public extractCol(column: AgColumn, colIsNew: boolean, _source?: ColumnEventType): void {
+    if (!this.willExtractCol(column, colIsNew)) return;
     this.staged ??= [];
     if (!this.staged.includes(column)) this.staged.push(column);
+  }
+
+  /** Same test as `extractCol`, with no staging. */
+  public willExtractCol(column: AgColumn, colIsNew: boolean): boolean {
+    return !!column.primary && wantsPivot(column, colIsNew);
   }
 
   public commitExtract(source: ColumnEventType): void {

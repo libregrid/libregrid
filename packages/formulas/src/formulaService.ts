@@ -9,6 +9,7 @@ import {
   type NamedBean,
 } from 'ag-grid-community';
 import {
+  FORMULA_ERROR_CODES,
   FORMULA_FUNCTION_NAMES,
   FormulaError,
   type CellFormulaFormat,
@@ -205,6 +206,40 @@ export class FormulaService extends BeanStub implements IFormulaService, NamedBe
     this.active = anyAllowFormula && this.eligible();
     this.textCache.clear();
     this.formatGen++;
+  }
+
+  /**
+   * Column-model hook, called once the final column list is built (after
+   * `setFormulasActive`). A1 letters, `#REF!` results and calculated-column
+   * ASTs depend on the column set, so drop what the old set produced.
+   * `active` is not re-decided here: Community has already used it to build
+   * the row-number column in the same refresh.
+   */
+  public onColsRefreshed(): void {
+    this.formatGen++;
+    this.cellErrors.clear();
+    const colModel = this.beans.colModel as ColumnModelLike | undefined;
+    if (!colModel) return;
+    for (const col of [...this.astCache.keys()]) {
+      if (colModel.getNonPivotColById(col.colId) !== col) {
+        this.astCache.delete(col);
+      }
+    }
+  }
+
+  /**
+   * Value-formatter guard: `true` when `value` is the error code this cell's
+   * formula produced (for example `#DIV/0!`), so Community shows it as-is
+   * and does not pass it to the column's `valueFormatter`. Without a row
+   * (filter lists, export headers) any error code on a formula or
+   * calculated column counts.
+   */
+  public isFormulaErrorValue(column: FormulaColumn, row: IRowNode | null, value: unknown): boolean {
+    if (typeof value !== 'string' || !FORMULA_ERROR_CODES.has(value)) return false;
+    const col = column as AgColumn;
+    if (col.calculatedExpression === undefined && !(col.allowFormula && this.active)) return false;
+    if (!row) return true;
+    return this.getFormulaError(col, row as FormulaRow)?.code === value;
   }
 
   /**

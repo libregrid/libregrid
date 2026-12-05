@@ -57,6 +57,21 @@ interface PartialBlock {
   generation: number;
 }
 
+/**
+ * The datasource contract: call `success` or `fail` once per request. Later calls are ignored, so a
+ * second call cannot undo the first or release a block-load slot twice.
+ */
+function settleOnce(
+  success: (params: LoadSuccessParams<unknown>) => void,
+  fail: () => void,
+): { success: (params: LoadSuccessParams<unknown>) => void; fail: () => void } {
+  let settled = false;
+  return {
+    success: (params) => { if (settled) return; settled = true; success(params); },
+    fail: () => { if (settled) return; settled = true; fail(); },
+  };
+}
+
 /** Minimal built-in renderer for partial-store rows while their block loads. */
 export class ServerSideLoadingCellRenderer {
   private element: HTMLSpanElement | undefined;
@@ -498,19 +513,21 @@ export class ServerSideRowModel extends BeanStub implements NamedBean, IServerSi
       parentNode: rootNode,
       needsGrandTotal: false,
       request: this.createRequest(undefined, undefined, []),
-      success: (params) => {
-        if (generation !== this.loadGeneration) return;
-        this.applySuccess(params, 0);
-      },
-      fail: () => {
-        if (generation !== this.loadGeneration) return;
-        this.loading = false;
-        this.failed = true;
-        this.rows = [];
-        this.rowCount = 0;
-        this.lastRowIndexKnown = false;
-        this.dispatchModelUpdatedDeferred();
-      },
+      ...settleOnce(
+        (params) => {
+          if (generation !== this.loadGeneration) return;
+          this.applySuccess(params, 0);
+        },
+        () => {
+          if (generation !== this.loadGeneration) return;
+          this.loading = false;
+          this.failed = true;
+          this.rows = [];
+          this.rowCount = 0;
+          this.lastRowIndexKnown = false;
+          this.dispatchModelUpdatedDeferred();
+        },
+      ),
     });
   }
 
@@ -556,28 +573,30 @@ export class ServerSideRowModel extends BeanStub implements NamedBean, IServerSi
       parentNode: rootNode,
       needsGrandTotal: false,
       request: this.createRequest(block.startRow, block.endRow, []),
-      success: (params) => {
-        this.inFlightBlockLoads -= 1;
-        this.schedulePendingBlockLoads();
-        if (generation !== this.loadGeneration || blockGeneration !== block.generation || !this.blocks.has(block.id)) return;
-        const rowHeight = _getRowHeightAsNumber(this.beans);
-        block.nodes = params.rowData.map((data, offset) => this.createNode(data, block.startRow + offset, rowHeight));
-        block.state = 'loaded';
-        this.loading = false;
-        this.failed = false;
-        this.rowCount = params.rowCount ?? Math.max(this.rowCount, block.startRow + block.nodes.length + 1);
-        this.lastRowIndexKnown = params.rowCount !== undefined;
-        this.evictBlocks(block.id);
-        this.dispatchModelUpdatedDeferred();
-      },
-      fail: () => {
-        this.inFlightBlockLoads -= 1;
-        this.schedulePendingBlockLoads();
-        if (generation !== this.loadGeneration || blockGeneration !== block.generation || !this.blocks.has(block.id)) return;
-        block.state = 'failed';
-        this.failed = true;
-        this.dispatchModelUpdatedDeferred();
-      },
+      ...settleOnce(
+        (params) => {
+          this.inFlightBlockLoads -= 1;
+          this.schedulePendingBlockLoads();
+          if (generation !== this.loadGeneration || blockGeneration !== block.generation || !this.blocks.has(block.id)) return;
+          const rowHeight = _getRowHeightAsNumber(this.beans);
+          block.nodes = params.rowData.map((data, offset) => this.createNode(data, block.startRow + offset, rowHeight));
+          block.state = 'loaded';
+          this.loading = false;
+          this.failed = false;
+          this.rowCount = params.rowCount ?? Math.max(this.rowCount, block.startRow + block.nodes.length + 1);
+          this.lastRowIndexKnown = params.rowCount !== undefined;
+          this.evictBlocks(block.id);
+          this.dispatchModelUpdatedDeferred();
+        },
+        () => {
+          this.inFlightBlockLoads -= 1;
+          this.schedulePendingBlockLoads();
+          if (generation !== this.loadGeneration || blockGeneration !== block.generation || !this.blocks.has(block.id)) return;
+          block.state = 'failed';
+          this.failed = true;
+          this.dispatchModelUpdatedDeferred();
+        },
+      ),
     });
   }
 
@@ -843,17 +862,19 @@ export class ServerSideRowModel extends BeanStub implements NamedBean, IServerSi
       parentNode: store.parentNode,
       needsGrandTotal: false,
       request: this.createRequest(undefined, undefined, store.route),
-      success: (params) => {
-        if (this.hierarchyStores.get(this.routeId(store.route)) !== store || store.generation !== generation) return;
-        this.applyHierarchySuccess(store, params);
-      },
-      fail: () => {
-        if (this.hierarchyStores.get(this.routeId(store.route)) !== store || store.generation !== generation) return;
-        store.loading = false;
-        store.failed = true;
-        if (store.route.length === 0) { this.loading = false; this.failed = true; }
-        this.dispatchModelUpdatedDeferred();
-      },
+      ...settleOnce(
+        (params) => {
+          if (this.hierarchyStores.get(this.routeId(store.route)) !== store || store.generation !== generation) return;
+          this.applyHierarchySuccess(store, params);
+        },
+        () => {
+          if (this.hierarchyStores.get(this.routeId(store.route)) !== store || store.generation !== generation) return;
+          store.loading = false;
+          store.failed = true;
+          if (store.route.length === 0) { this.loading = false; this.failed = true; }
+          this.dispatchModelUpdatedDeferred();
+        },
+      ),
     });
   }
 

@@ -400,6 +400,96 @@ describe('FormulaService — calculated-column mode (Phase 18 regression)', () =
   });
 });
 
+describe('FormulaService — column refresh and error values', () => {
+  it('onColsRefreshed re-reads the column letter layout', () => {
+    const h = makeService();
+    seedColumns(h);
+    h.bean.setFormulasActive([{ allowFormula: true }]);
+    const before = h.bean.normaliseFormula('=A1', false);
+    expect(before).toContain('a');
+    // Swap the first two displayed columns: letter A now maps to colId `b`.
+    h.columns.set('a', makeColumn('b'));
+    h.columns.set('b', makeColumn('a'));
+    expect(h.bean.normaliseFormula('=A1', false)).toBe(before);
+    h.bean.onColsRefreshed();
+    const after = h.bean.normaliseFormula('=A1', false);
+    expect(after).not.toBe(before);
+    expect(after).toBe(before!.replace('a', 'b'));
+    h.destroy();
+  });
+
+  it('onColsRefreshed drops cached cell errors', () => {
+    const h = makeService();
+    seedColumns(h);
+    h.bean.setFormulasActive([{ allowFormula: true }]);
+    h.values.set('calc', '=1 / 0');
+    expect(h.bean.resolveValue(h.columns.get('calc')!, ROW)).toBe('#DIV/0!');
+    expect(h.bean.hasCachedRows()).toBe(true);
+    h.bean.onColsRefreshed();
+    expect(h.bean.hasCachedRows()).toBe(false);
+    h.destroy();
+  });
+
+  it('onColsRefreshed keeps the active flag decided by setFormulasActive', () => {
+    const h = makeService();
+    h.bean.setFormulasActive([{ allowFormula: true }]);
+    h.bean.onColsRefreshed();
+    expect(h.bean.active).toBe(true);
+    h.destroy();
+  });
+
+  it('onColsRefreshed forgets calculated ASTs of columns that left the model', () => {
+    const h = makeService();
+    seedColumns(h, false);
+    const oldCalc = makeColumn('calc', false, '[a] * 2');
+    h.columns.set('calc', oldCalc);
+    h.values.set('a', 3);
+    expect(h.bean.resolveValue(oldCalc, ROW)).toBe(6);
+    const astCache = (h.bean as unknown as { astCache: Map<AgColumn, unknown> }).astCache;
+    expect(astCache.has(oldCalc)).toBe(true);
+    h.columns.set('calc', makeColumn('calc', false, '[a] * 2'));
+    h.bean.onColsRefreshed();
+    expect(astCache.has(oldCalc)).toBe(false);
+    h.destroy();
+  });
+
+  it('isFormulaErrorValue matches the error the cell produced', () => {
+    const h = makeService();
+    seedColumns(h);
+    h.bean.setFormulasActive([{ allowFormula: true }]);
+    const calc = h.columns.get('calc')!;
+    h.values.set('calc', '=1 / 0');
+    expect(h.bean.isFormulaErrorValue(calc, ROW, '#DIV/0!')).toBe(true);
+    // A different code, or a non-error value, is not this cell's error.
+    expect(h.bean.isFormulaErrorValue(calc, ROW, '#REF!')).toBe(false);
+    expect(h.bean.isFormulaErrorValue(calc, ROW, 42)).toBe(false);
+    h.values.set('calc', '=1 + 1');
+    h.bean.refreshRow('r1');
+    expect(h.bean.isFormulaErrorValue(calc, ROW, '#DIV/0!')).toBe(false);
+    h.destroy();
+  });
+
+  it('isFormulaErrorValue covers calculated columns and row-less calls', () => {
+    const h = makeService();
+    seedColumns(h, false);
+    const calc = makeColumn('calc', false, '[nope] + 1');
+    h.columns.set('calc', calc);
+    expect(h.bean.isFormulaErrorValue(calc, ROW, '#REF!')).toBe(true);
+    expect(h.bean.isFormulaErrorValue(calc, null, '#VALUE!')).toBe(true);
+    expect(h.bean.isFormulaErrorValue(calc, null, 'text')).toBe(false);
+    h.destroy();
+  });
+
+  it('isFormulaErrorValue ignores plain columns and inactive formula columns', () => {
+    const h = makeService();
+    seedColumns(h);
+    expect(h.bean.isFormulaErrorValue(h.columns.get('a')!, null, '#REF!')).toBe(false);
+    // allowFormula column while per-cell formulas are inactive.
+    expect(h.bean.isFormulaErrorValue(h.columns.get('calc')!, null, '#REF!')).toBe(false);
+    h.destroy();
+  });
+});
+
 describe('FormulaError', () => {
   it('carries the code as the rendered text', () => {
     expect(new FormulaError('#REF!', 'x').code).toBe('#REF!');

@@ -1,4 +1,4 @@
-export { CalculatedColumnsModule } from './calculatedColumnsModule';
+export { CalculatedColumnsModule, type CalculatedColumnsGridApi } from './calculatedColumnsModule';
 export { CalculatedColumnsService } from './calculatedColumnsService';
 // The `formula` bean is the canonical FormulaService shared with
 // @libregrid/formulas (gap-plan A1). The old class name is kept as an alias

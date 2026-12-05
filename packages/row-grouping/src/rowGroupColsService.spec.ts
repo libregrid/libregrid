@@ -63,6 +63,26 @@ describe('RowGroupColsService', () => {
       destroy();
     });
 
+    it('willExtractCol gives the extractCol result without staging the column', () => {
+      const grouped = makeCol('grouped', { rowGroup: true });
+      const initial = makeCol('initial', { initialRowGroup: true });
+      const plain = makeCol('plain');
+      const secondary = makeCol('secondary', { rowGroup: true });
+      secondary.primary = false;
+      const { bean, destroy } = harness([grouped, initial, plain, secondary]);
+
+      expect(bean.willExtractCol(grouped, false)).toBe(true);
+      expect(bean.willExtractCol(initial, true)).toBe(true);
+      expect(bean.willExtractCol(initial, false)).toBe(false);
+      expect(bean.willExtractCol(plain, true)).toBe(false);
+      expect(bean.willExtractCol(secondary, true)).toBe(false);
+
+      bean.commitExtract('api');
+      expect(bean.columns).toEqual([]);
+      expect(grouped.rowGroupActive).toBe(false);
+      destroy();
+    });
+
     it('commitExtract with nothing staged is a no-op', () => {
       const { bean, beans, destroy } = harness([]);
       const onChange = vi.fn();

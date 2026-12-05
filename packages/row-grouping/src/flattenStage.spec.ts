@@ -90,6 +90,25 @@ describe('FlattenStage', () => {
     );
   });
 
+  it('gives the grand total node to the pinned row model on each run', () => {
+    const rootNode = node({ childrenAfterSort: [node()] });
+    const grandTotal = node({ footer: true });
+    const pinnedRowModel = { setGrandTotalNode: vi.fn() };
+    const footerSvc = { addTotalRows: vi.fn(), getGrandTotalNode: vi.fn(() => grandTotal) };
+    const { bean } = makeBeanHarness(FlattenStage, {
+      gridOptions: { grandTotalRow: 'pinnedBottom' },
+      beans: { rowModel: makeCsrm(rootNode), footerSvc, pinnedRowModel },
+    });
+
+    bean.execute();
+    expect(footerSvc.getGrandTotalNode).toHaveBeenCalledWith(rootNode);
+    expect(pinnedRowModel.setGrandTotalNode).toHaveBeenCalledWith(grandTotal);
+
+    footerSvc.getGrandTotalNode.mockReturnValue(undefined as never);
+    bean.execute();
+    expect(pinnedRowModel.setGrandTotalNode).toHaveBeenLastCalledWith(undefined);
+  });
+
   it('works without footerSvc', () => {
     const expanded = node({ group: true, expanded: true, childrenAfterGroup: [node()] });
     const rootNode = node({ childrenAfterSort: [expanded] });

@@ -9,6 +9,10 @@ import {
   type StructuredColumnCapability,
   type StructuredSchemaInput,
 } from './structuredSchema';
+import { agGridAtLeast } from '@libregrid/core/testing';
+
+/** Specs of behaviour added in ag-grid-community 36.3; skipped on 36.1 and 36.2. */
+const AG_36_3 = agGridAtLeast('36.3');
 
 const columns: StructuredColumnCapability[] = [
   {
@@ -219,7 +223,6 @@ describe('getStructuredSchema bean adapter', () => {
       advancedFilter: { isEnabled: () => false },
       aggFuncSvc: { getFuncNames: () => ['sum'] },
       colFilter: {
-        getDefaultFilter: () => 'agTextColumnFilter',
         getHandler: () => ({ getFilterKeys: () => ['North America', 'Europe'] }),
       },
       colModel: {
@@ -240,6 +243,7 @@ describe('getStructuredSchema bean adapter', () => {
         ],
       },
       dataTypeSvc: { getBaseDataType: (column: { getColId(): string }) => column.getColId() === 'sales' ? 'number' : 'text' },
+      gos: { get: () => undefined, isModuleRegistered: () => false },
       sortSvc: {},
     } as unknown as BeanCollection;
   }
@@ -271,9 +275,8 @@ describe('getStructuredSchema bean adapter', () => {
     expect(jsonContains(result, 'secret row-derived value')).toBe(false);
   });
 
-  it('uses configured cell types, default filters, and custom operator arities conservatively', () => {
+  it.skipIf(!AG_36_3)('uses configured cell types, default filters, and custom operator arities conservatively', () => {
     const beans = fakeBeans();
-    beans.dataTypeSvc = undefined;
     beans.advancedFilter = { isEnabled: () => false } as never;
     beans.colModel!.getCols = (() => [
       fakeColumn({
@@ -290,9 +293,8 @@ describe('getStructuredSchema bean adapter', () => {
         getColId: () => 'active',
       }),
     ]) as never;
-    beans.colFilter!.getDefaultFilter = ((column: { getColId(): string }) => column.getColId() === 'active'
-      ? 'agTextColumnFilter'
-      : 'agDateColumnFilter') as never;
+    // `filter: true` resolves through Community's `_getDefaultFilter`, which reads the base data type.
+    beans.dataTypeSvc = { getBaseDataType: (column: { getColId(): string }) => column.getColId() === 'active' ? 'boolean' : 'dateString' } as never;
     const result = getStructuredSchema(beans);
     expect(jsonContains(result, 'createdAt')).toBe(true);
     expect(jsonContains(result, 'today')).toBe(true);
@@ -302,9 +304,20 @@ describe('getStructuredSchema bean adapter', () => {
     expect(JSON.stringify(result)).toContain('T\\\\d{2}');
 
     beans.advancedFilter = { isEnabled: () => true } as never;
+    beans.dataTypeSvc = undefined;
     expect(jsonContains(getStructuredSchema(beans), 'advancedFilterModel')).toBe(false);
     beans.dataTypeSvc = { getBaseDataType: () => 'dateString' } as never;
     expect(jsonContains(getStructuredSchema(beans), 'advancedFilterModel')).toBe(true);
+  });
+
+  it.skipIf(!AG_36_3)('resolves filter: true to the Set Filter when Community makes it the default', () => {
+    const beans = fakeBeans();
+    beans.colModel!.getCols = (() => [fakeColumn({ getColDef: () => ({ field: 'region', filter: true }), getColId: () => 'region' })]) as never;
+    expect(jsonContains(getStructuredSchema(beans), 'greaterThan')).toBe(false);
+    beans.gos = { get: () => undefined, isModuleRegistered: (name: string) => name === 'SetFilter' } as never;
+    expect(jsonContains(getStructuredSchema(beans, { columns: { region: { includeSetValues: true } } }), '"enum":["North America","Europe"]')).toBe(true);
+    beans.gos = { get: (key: string) => key === 'suppressSetFilterByDefault', isModuleRegistered: (name: string) => name === 'SetFilter' } as never;
+    expect(jsonContains(getStructuredSchema(beans, { columns: { region: { includeSetValues: true } } }), 'North America')).toBe(false);
   });
 
   it('omits unavailable/custom filters, row-derived set values, and invalid aggregate metadata', () => {

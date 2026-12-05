@@ -45,3 +45,22 @@ for pinned rows.
 `MasterDetailService` restores the 36.1 contract: after each model pass it
 removes `aria-expanded` from master rows that are not grouping rows. Group rows
 keep the attribute, so a `treegrid` keeps correct disclosure semantics.
+
+## AG Grid 36.3 compatibility
+
+Community 36.3.0 sets `role="treegrid"` on the grid when
+`masterDetailSvc.hasExpandableMasterRows()` returns true, and listens for the
+service's `masterChanged` event to set the role again. In a `treegrid`,
+`aria-expanded` on a master row is valid and gives its disclosure state.
+
+`MasterDetailService` now:
+
+- returns true from `hasExpandableMasterRows()` when `masterDetail` is on and
+  the row model holds at least one master row;
+- sends `masterChanged` (once per batch) when a master flag changes, when row
+  data or the store updates, and when `masterDetail` or `isRowMaster` changes.
+  A change to either option also maps the rows again, so a runtime
+  `isRowMaster` change now has an effect;
+- on 36.3, keeps `aria-expanded` on master rows and keeps its value current
+  after expand and collapse. On 36.1 and 36.2 the grid keeps `role="grid"`,
+  so the service still removes the attribute, as in the 36.2 section above.

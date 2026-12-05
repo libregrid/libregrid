@@ -4,12 +4,15 @@ import {
   type AgColumn,
   type AgProvidedColumnGroup,
   type CalculatedColumnsOptions,
+  type CalculatedExpressionError,
   type ColDef,
+  type ColKey,
   type ColumnEventType,
   type ColumnState,
   type ICalculatedColumnsService,
   type MenuItemDef,
   type NamedBean,
+  type RefreshCalculatedColumnsParams,
   isColumn,
   isProvidedColumnGroup,
 } from 'ag-grid-community';
@@ -21,23 +24,27 @@ import type { FormulaError, FormulaErrorCode } from '@libregrid/formulas';
 type ColumnTreeBuild = Parameters<ICalculatedColumnsService['contributeTo']>[0];
 type HeaderPosition = NonNullable<Parameters<ICalculatedColumnsService['openCalculatedColumnDialog']>[3]>['headerPosition'];
 
+interface UserColumnEntry {
+  properties?: ColDef;
+  created?: boolean;
+  parentGroupId?: string | null;
+  removed?: boolean;
+  /** Saved dialog validation error (Community 36.3+). */
+  calculatedExpressionError?: CalculatedExpressionError;
+}
+
 interface UserColumnServiceLike {
   registerOwner(isEnabled: () => boolean, ownedProperties: readonly string[]): void;
   isDeclared(colId: string): boolean;
-  getEntry(colId: string): {
-    properties?: ColDef;
-    created?: boolean;
-    parentGroupId?: string | null;
-    removed?: boolean;
-  } | undefined;
-  forEachEntry(callback: (entry: {
-    properties?: ColDef;
-    created?: boolean;
-    parentGroupId?: string | null;
-    removed?: boolean;
-  }, colId: string) => void): void;
-  setCreatedColumn(colId: string, properties: ColDef, parentGroupId: string | null): void;
-  setOverride(colId: string, properties: ColDef): void;
+  getEntry(colId: string): UserColumnEntry | undefined;
+  forEachEntry(callback: (entry: UserColumnEntry, colId: string) => void): void;
+  setCreatedColumn(
+    colId: string,
+    properties: ColDef,
+    parentGroupId: string | null,
+    calculatedExpressionError?: CalculatedExpressionError,
+  ): void;
+  setOverride(colId: string, properties: ColDef, calculatedExpressionError?: CalculatedExpressionError): void;
   removeColumn(colId: string, declared: boolean): void;
   clear(): boolean;
   setState(states: unknown): boolean;
@@ -47,6 +54,7 @@ interface ColumnModelLike {
   getNonPivotColById(colId: string): AgColumn | undefined;
   /** Flat primary-column list (the colDef layer), incl. spliced dynamic columns. */
   readonly colDefList: AgColumn[];
+  readonly pivotMode?: boolean;
   rebuildCols(source: ColumnEventType): void;
 }
 
@@ -257,19 +265,22 @@ export class CalculatedColumnsService extends BeanStub implements ICalculatedCol
     focusDialog?: boolean,
     restoreFocusParams?: { eventSource?: HTMLElement; headerPosition: HeaderPosition | null },
   ): void {
-    if (!column || !this.isEnabled()) return;
+    if (!this.isEnabled()) return;
+    if (mode === 'edit' && (!column || column.calculatedExpression === undefined)) return;
+    // The grid API can add without a source column: the new column goes last.
+    if (mode === 'add' && this.columnModel().pivotMode) return;
     this.closeDialogInternal();
 
-    let target = column;
+    let target: AgColumn | null = column ?? null;
     if (mode === 'add') {
-      const parentGroupId = column.getOriginalParent()?.groupId ?? null;
+      const parentGroupId = column?.getOriginalParent()?.groupId ?? null;
       const colId = this.nextCreatedColId();
       const properties: ColDef = {
         calculatedExpression: '',
         headerName: `Calculated Column ${this.createdCounter + 1}`,
       };
       this.userColumnSvc()?.setCreatedColumn(colId, properties, parentGroupId);
-      this.dynamicCols.set(colId, { properties, parentGroupId, anchorColId: column.colId });
+      this.dynamicCols.set(colId, { properties, parentGroupId, anchorColId: column?.colId ?? null });
       this.refreshDynamicColumns('calculatedColumn');
       const created = this.columnModel().getNonPivotColById(colId);
       if (!created) {
@@ -288,6 +299,7 @@ export class CalculatedColumnsService extends BeanStub implements ICalculatedCol
         source: 'calculatedColumn',
       });
     }
+    if (!target) return;
 
     this.dialogColumn = target;
     const colDef = target.getColDef();
@@ -296,11 +308,12 @@ export class CalculatedColumnsService extends BeanStub implements ICalculatedCol
       cellDataType: typeof colDef.cellDataType === 'string' ? colDef.cellDataType : 'text',
       expression: target.calculatedExpression ?? '',
     };
+    const dialogColumn = target;
     const host: CalcDialogHost = {
-      colId: target.colId,
+      colId: dialogColumn.colId,
       validate: (props) => this.validateProps(props),
-      apply: (props) => this.applyProps(target, props),
-      revert: () => this.applyProps(target, initial),
+      apply: (props) => this.applyProps(dialogColumn, props),
+      revert: () => this.applyProps(dialogColumn, initial),
       close: () => this.closeDialogInternal(),
     };
     this.dialog = new CalculatedColumnDialog(host, this.options(), this.columnReferences(), initial);
@@ -312,6 +325,40 @@ export class CalculatedColumnsService extends BeanStub implements ICalculatedCol
   public isHighlightedColumn(column: AgColumn | null): boolean {
     if (!column || this.options().suppressColumnHighlighting) return false;
     return column === this.dialogColumn;
+  }
+
+  /**
+   * The validation error saved in the user-column layer (Grid State) for the
+   * column's current expression. An error saved for a different expression
+   * no longer applies, so it gives `undefined`.
+   */
+  public getExpressionError(column: AgColumn): CalculatedExpressionError | undefined {
+    if (column.calculatedExpression === undefined) return undefined;
+    return this.savedExpressionError(column.colId, column.calculatedExpression);
+  }
+
+  /**
+   * `api.refreshCalculatedColumns()`: revalidate the committed expressions of
+   * the given calculated columns (all when `columns` is omitted), drop saved
+   * errors whose expression has changed, and recalculate the cells.
+   * Built-in validation flips raise `calculatedColumnValidationStateChanged`
+   * with `source: 'api'`. Non-calculated and unknown keys are ignored.
+   */
+  public refreshCalculatedColumns(params?: RefreshCalculatedColumnsParams): void {
+    if (!this.isEnabled()) return;
+    const columns = this.resolveCalculatedColumns(params?.columns);
+    if (columns.length === 0) return;
+    for (const column of columns) {
+      this.dropStaleExpressionError(column);
+      this.checkValidation(column, 'api');
+    }
+    // Recalculate the columns and every cell that depends on them.
+    const beans = this.beans as unknown as {
+      valueCache?: { expire(): void };
+      gridApi?: { refreshCells(params: { force: boolean }): void };
+    };
+    beans.valueCache?.expire();
+    beans.gridApi?.refreshCells({ force: true });
   }
 
   // ------------------------------------------------------------------
@@ -336,10 +383,17 @@ export class CalculatedColumnsService extends BeanStub implements ICalculatedCol
       cellDataType: props.cellDataType,
     };
     const dyn = this.dynamicCols.get(colId);
+    // A saved error stays only while its expression is unchanged.
+    const savedError = this.savedExpressionError(colId, props.expression);
     if (declared) {
-      svc?.setOverride(colId, properties);
+      svc?.setOverride(colId, properties, savedError);
     } else {
-      svc?.setCreatedColumn(colId, properties, dyn?.parentGroupId ?? column.getOriginalParent()?.groupId ?? null);
+      svc?.setCreatedColumn(
+        colId,
+        properties,
+        dyn?.parentGroupId ?? column.getOriginalParent()?.groupId ?? null,
+        savedError,
+      );
       if (dyn) dyn.properties = properties;
     }
     const oldExpression = this.expressionOf(column);
@@ -568,6 +622,37 @@ export class CalculatedColumnsService extends BeanStub implements ICalculatedCol
       applyMode: o.applyMode ?? 'live',
       suppressColumnHighlighting: o.suppressColumnHighlighting ?? false,
     };
+  }
+
+  /** Calculated columns for the given keys, in column order; all of them when `keys` is omitted. */
+  private resolveCalculatedColumns(keys: ColKey[] | undefined): AgColumn[] {
+    const all = this.columnModel().colDefList.filter((col) => col.isCalculatedCol);
+    if (!keys) return all;
+    const wanted = new Set<AgColumn>();
+    for (const key of keys) {
+      const col = all.find((c) => c === key || c.colId === key || c.getColDef() === key);
+      if (col) wanted.add(col);
+    }
+    return all.filter((col) => wanted.has(col));
+  }
+
+  private savedExpressionError(colId: string, expression: string): CalculatedExpressionError | undefined {
+    const error = this.userColumnSvc()?.getEntry(colId)?.calculatedExpressionError;
+    return error && error.expression === expression ? error : undefined;
+  }
+
+  /** Remove a saved error that no longer matches the column's expression from the user-column layer. */
+  private dropStaleExpressionError(column: AgColumn): void {
+    const svc = this.userColumnSvc();
+    const entry = svc?.getEntry(column.colId);
+    const error = entry?.calculatedExpressionError;
+    if (!svc || !entry || !error || entry.removed) return;
+    if (error.expression === (column.calculatedExpression ?? '')) return;
+    if (entry.created) {
+      svc.setCreatedColumn(column.colId, entry.properties ?? {}, entry.parentGroupId ?? null);
+    } else {
+      svc.setOverride(column.colId, entry.properties ?? {});
+    }
   }
 
   private nextCreatedColId(): string {

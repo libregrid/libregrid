@@ -6,6 +6,7 @@ import type {
   IFilterOptionDef,
   StructuredSchemaParams,
 } from 'ag-grid-community';
+import * as agGridCommunity from 'ag-grid-community';
 import {
   buildStructuredSchema,
   type ColumnFilterCapability,
@@ -112,6 +113,21 @@ function setValues(beans: BeanCollection, column: AgColumn, include: boolean): (
   }));
 }
 
+type DefaultFilterLookup = (beans: BeanCollection, column: AgColumn) => string | undefined;
+
+/**
+ * The filter that `filter: true` resolves to. 36.3 replaced
+ * `colFilter.getDefaultFilter` with the exported `_getDefaultFilter`. Read the
+ * export through the namespace, so the module still loads on 36.1 and 36.2,
+ * which do not have it.
+ */
+function defaultFilterName(beans: BeanCollection, column: AgColumn): string | undefined {
+  const lookup = (agGridCommunity as { _getDefaultFilter?: DefaultFilterLookup })._getDefaultFilter;
+  if (lookup) return lookup(beans, column);
+  const colFilter = beans.colFilter as unknown as { getDefaultFilter?: (column: AgColumn) => string } | undefined;
+  return colFilter?.getDefaultFilter?.(column);
+}
+
 function filterCapability(
   beans: BeanCollection,
   column: AgColumn,
@@ -123,12 +139,12 @@ function filterCapability(
   const configuredName = typeof configuredFilter === 'string'
     ? configuredFilter
     : configuredFilter === true
-      ? beans.colFilter.getDefaultFilter(column)
+      ? defaultFilterName(beans, column)
       : isRecord(configuredFilter)
         ? typeof configuredFilter.component === 'string'
           ? configuredFilter.component
           : configuredFilter.component === true
-            ? beans.colFilter.getDefaultFilter(column)
+            ? defaultFilterName(beans, column)
             : undefined
         : undefined;
   if (!configuredName) return undefined;

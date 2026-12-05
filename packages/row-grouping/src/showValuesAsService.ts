@@ -538,7 +538,7 @@ export class ShowValuesAsService extends BeanStub implements IShowValuesAsServic
       {
         name: 'None',
         checked: current == null,
-        action: () => this.setColumnShowValuesAs(column, null),
+        action: () => this.setColumnShowValuesAs(column, null, 'columnMenu'),
       },
     ];
     for (const mode of Object.values(this.resolvedModeMap(column))) {
@@ -552,7 +552,7 @@ export class ShowValuesAsService extends BeanStub implements IShowValuesAsServic
         name: this.displayString(mode.def.displayName, mode.type),
         checked: current === mode.type,
         ...(disabled ? { disabled: true } : {}),
-        action: () => this.setColumnShowValuesAs(column, mode.type),
+        action: () => this.setColumnShowValuesAs(column, mode.type, 'columnMenu'),
       });
     }
     return items;
@@ -605,9 +605,13 @@ export class ShowValuesAsService extends BeanStub implements IShowValuesAsServic
     };
   }
 
-  public setColumnShowValuesAs(column: AgColumn, selection: ShowValuesAsType | ShowValuesAs | null): void {
+  public setColumnShowValuesAs(
+    column: AgColumn,
+    selection: ShowValuesAsType | ShowValuesAs | null,
+    source: ColumnEventType = 'api',
+  ): void {
     this.applySelection(column, selection);
-    column.dispatchStateUpdatedEvent('showValuesAs');
+    column.dispatchStateUpdatedEvent('showValuesAs', source);
     this.refreshRenderedCells();
   }
 

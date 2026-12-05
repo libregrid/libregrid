@@ -250,6 +250,60 @@ describe('NotesService (unit)', () => {
     });
   });
 
+  describe('getMenuItems', () => {
+    it('matches the context-menu items for a cell', () => {
+      const h = makeService({ notes: [note({ rowNode, column: 'a' }, { text: 'hi' })] });
+      const items = h.bean.getMenuItems({ rowNode, column: colA });
+      expect(items.map((i) => i.name)).toEqual(['Edit Note', 'Remove Note']);
+      expect(h.bean.getMenuItems({ rowNode: rowNode2, column: colA })).toEqual([
+        { name: 'Add Note', action: expect.any(Function) },
+      ]);
+      h.destroy();
+    });
+
+    it('removes a full width row note with the full width params', () => {
+      const params = { rowNode, location: 'fullWidthRow' as const };
+      const h = makeService();
+      // The harness data service keys full width notes as `<row id>::fw`.
+      h.notes.set(`${rowNode.id}::fw`, { text: 'row note' });
+      const items = h.bean.getMenuItems(params);
+      expect(items.map((i) => i.name)).toEqual(['Edit Note', 'Remove Note']);
+      h.setNote.mockClear();
+      (items[1] as { action: () => void }).action();
+      expect(h.setNote).toHaveBeenCalledWith({ ...params, note: undefined });
+      h.destroy();
+    });
+
+    it('is empty when Notes is off or nothing can be offered', () => {
+      const h = makeService();
+      colDefA = { suppressNoteActions: true };
+      expect(h.bean.getMenuItems({ rowNode, column: colA })).toEqual([]);
+      colDefA = {};
+      (h.beans.notesDataSvc as { hasDataSource: () => boolean }).hasDataSource = () => false;
+      expect(h.bean.getMenuItems({ rowNode, column: colA })).toEqual([]);
+      h.destroy();
+    });
+  });
+
+  describe('createNotesFeature', () => {
+    it('creates one feature per cell and accepts the cell component bean', () => {
+      const h = makeService();
+      const ctrl = {
+        eGui: document.createElement('div'),
+        rowNode,
+        column: colA,
+        isNoteHoverSuppressed: () => false,
+      };
+      const compBean = { addDestroyFunc: vi.fn() };
+      const feature = h.bean.createNotesFeature(ctrl as never, compBean as never);
+      expect(feature).toBeDefined();
+      expect(h.bean.createNotesFeature(ctrl as never, compBean as never)).toBe(feature);
+      expect(h.bean.createNotesFeature({ ...ctrl, eGui: undefined } as never, compBean as never)).toBeUndefined();
+      feature?.destroy();
+      h.destroy();
+    });
+  });
+
   describe('setNote / showNote / refreshNotes', () => {
     it('delegates setNote to the data service', () => {
       const params = { rowNode, column: 'a' as Column, note: { text: 'x' } };

@@ -4,6 +4,7 @@ import {
   type CellRange,
   type CellRangeParams,
   type Column,
+  type ICellRangeFeature,
   type NamedBean,
   type RowPosition,
   type RowPinnedType,
@@ -533,7 +534,7 @@ export class RangeService extends BeanStub implements NamedBean {
 }
 
 /** Per-cell selection painter. It keeps selection styling attached to recycled grid cells. */
-class CellRangeFeature extends BeanStub {
+class CellRangeFeature extends BeanStub implements ICellRangeFeature {
   private comp: CellRangeFeatureCtrl['comp'];
   private fillHandle: HTMLElement | undefined;
   public constructor(
@@ -552,8 +553,17 @@ class CellRangeFeature extends BeanStub {
   public scheduleRefreshRangeStyleAndHandle(): void {
     this.paint();
   }
-  public updateRangeBordersIfRangeCount(): void {
+  /** Community calls this after a column move, pin, or visibility change. Borders depend on column order. */
+  public onDisplayedColumnsChanged(): void {
     this.paint();
+  }
+  /**
+   * Community calls this after it clears the parent of the cell value. When that parent is the cell itself,
+   * the clear also removes the handle, so put the same handle element back on the cell.
+   */
+  public reattachHandle(_eParent: HTMLElement): void {
+    const eGui = this.ctrl.eGui;
+    if (this.fillHandle && eGui && this.fillHandle.parentElement !== eGui) eGui.append(this.fillHandle);
   }
   public onCellSelectionChanged(): void {
     this.paint();

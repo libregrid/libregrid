@@ -117,8 +117,12 @@ export class NotesService extends BeanStub implements INotesService, NamedBean {
    * (`eGui` is already set). A feature is created even before a data source
    * is configured so that setting `notesDataSource` at runtime can mark
    * already-rendered cells without a redraw.
+   *
+   * `_compBean` lives as long as the cell component. It is not used: the
+   * feature removes its own listeners in `destroy()`, and Community destroys
+   * the feature when `_compBean` is destroyed (CellCtrl `removeFeatures`).
    */
-  public createNotesFeature(ctrl: CellCtrl): INotesFeature | undefined {
+  public createNotesFeature(ctrl: CellCtrl, _compBean: BeanStub): INotesFeature | undefined {
     const eGui = ctrl.eGui;
     if (!eGui) {
       return undefined;
@@ -392,31 +396,35 @@ export class NotesService extends BeanStub implements INotesService, NamedBean {
     this.registeredNoteItem = true;
   }
 
-  /**
-   * The `note` context-menu token, expanded by state (public docs):
-   * - no note, creation allowed  → Add Note
-   * - editable note              → Edit Note + Remove Note
-   * - read-only note             → View Note + disabled Remove Note
-   * - suppressed                 → disabled actions; an existing note still
-   *   shows View Note
-   */
+  /** The `note` context-menu token for the cell the menu opened on. */
   private buildNoteMenuItems(params: MenuActionParams): MenuItemDef[] | null {
     const { node, column } = params;
     if (node == null || !isLiveColumn(column)) {
       return null;
     }
-    if (!this.hasDataSource()) {
-      return null;
-    }
-    const access = this.getNoteAccess({ rowNode: node, column });
+    const items = this.getMenuItems({ rowNode: node, column });
+    return items.length ? items : null;
+  }
+
+  /**
+   * The note menu items for a cell or full width row, by state (public docs):
+   * - no note, creation allowed  → Add Note
+   * - editable note              → Edit Note + Remove Note
+   * - read-only note             → View Note + disabled Remove Note
+   * - suppressed                 → an existing note shows View Note only
+   * Empty when Notes is off or there is nothing to offer. Community does not
+   * call this; the `note` context-menu token uses it.
+   */
+  public getMenuItems(params: GetNoteParams): MenuItemDef[] {
+    const access = this.getNoteAccess(params);
     if (!access) {
-      return null;
+      return [];
     }
     const open = (focus: boolean) => (): void => {
       this.showNote(access.params, focus);
     };
     if (access.note == null) {
-      return access.canCreate ? [{ name: 'Add Note', action: open(true) }] : null;
+      return access.canCreate ? [{ name: 'Add Note', action: open(true) }] : [];
     }
     if (access.isSuppressed) {
       return [{ name: 'View Note', action: open(true) }];
@@ -432,7 +440,7 @@ export class NotesService extends BeanStub implements INotesService, NamedBean {
       {
         name: 'Remove Note',
         action: (): void => {
-          this.setNote({ rowNode: node, column, note: undefined });
+          this.setNote({ ...access.params, note: undefined });
         },
       },
     ];

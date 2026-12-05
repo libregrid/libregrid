@@ -164,7 +164,12 @@ describe('RowNumbersService (unit)', () => {
       beans: { ...colModelStub(), gridApi: { redrawRows, getAllDisplayedColumns: () => [] } },
     });
     // Simulate the generated column existing (the column model normally creates it).
-    (bean as unknown as { column: unknown }).column = { setColDef: vi.fn(), isAlive: () => false, colId: ROW_NUMBERS_COLUMN_ID };
+    (bean as unknown as { column: unknown }).column = {
+      colDef: {},
+      setColDef: vi.fn(),
+      isAlive: () => false,
+      colId: ROW_NUMBERS_COLUMN_ID,
+    };
 
     // Disabling the resizer while the column exists → redraw.
     gos.set('rowNumbers', { enableRowResizer: false });
@@ -181,6 +186,116 @@ describe('RowNumbersService (unit)', () => {
     // Unrelated option changes do not redraw.
     gos.set('rowNumbers', { enableRowResizer: true });
     expect(redrawRows).toHaveBeenCalledTimes(4);
+    destroy();
+  });
+
+  it('refreshes the colDef and the column model in one column update', () => {
+    const beans = colModelStub();
+    const colModel = beans.colModel as Record<string, ReturnType<typeof vi.fn>>;
+    const { gos, destroy } = makeBeanHarness(RowNumbersService, {
+      gridOptions: { rowNumbers: true },
+      beans: { ...beans, gridApi: { redrawRows: vi.fn() } },
+    });
+    gos.set('rowNumbers', { width: 80 });
+    expect(colModel.beginColUpdate).toHaveBeenCalledTimes(1);
+    expect(colModel.refreshAll).toHaveBeenCalledWith('api');
+    expect(colModel.endColUpdate).toHaveBeenCalledTimes(1);
+    expect(colModel.beginColUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      colModel.refreshAll.mock.invocationCallOrder[0],
+    );
+    expect(colModel.refreshAll.mock.invocationCallOrder[0]).toBeLessThan(
+      colModel.endColUpdate.mock.invocationCallOrder[0],
+    );
+    destroy();
+  });
+
+  it('keeps a user-resized width unless the update sets a new width of at least minWidth', () => {
+    const { bean, destroy } = makeBeanHarness(RowNumbersService, { gridOptions: { rowNumbers: true } });
+    const keeps = (userSized: boolean, width: number, prevWidth: number | undefined) =>
+      (
+        bean as unknown as { keepsColDefWidth(col: unknown, width: number, prevWidth: number | undefined): boolean }
+      ).keepsColDefWidth({ isUserSized: () => userSized, minWidth: 60 }, width, prevWidth);
+    // Not resized by the user: the colDef width applies.
+    expect(keeps(false, 80, 80)).toBe(false);
+    // Resized, width unchanged: keep the user width.
+    expect(keeps(true, 80, 80)).toBe(true);
+    // Resized, new width below minWidth: keep the user width.
+    expect(keeps(true, 40, 80)).toBe(true);
+    // Resized, new width of at least minWidth: the new width applies.
+    expect(keeps(true, 100, 80)).toBe(false);
+    expect(keeps(true, 60, 80)).toBe(false);
+    destroy();
+  });
+
+  it('restores the colDef width on a column state reset', () => {
+    const { bean, destroy } = makeBeanHarness(RowNumbersService, { gridOptions: { rowNumbers: true } });
+    // No column: nothing to reset.
+    expect(() => bean.resetColumnState('api')).not.toThrow();
+    const resetActualWidth = vi.fn();
+    (bean as unknown as { column: unknown }).column = { resetActualWidth, isAlive: () => false };
+    bean.resetColumnState('api');
+    expect(resetActualWidth).toHaveBeenCalledWith('api');
+    destroy();
+  });
+
+  it('selects every cell on Space or Enter on the row-number header', () => {
+    const setCellRange = vi.fn();
+    const rowNumberCol = { colKind: 'row-number', colId: ROW_NUMBERS_COLUMN_ID };
+    const otherCol = { colKind: 'user', colId: 'a' };
+    const counts = { top: 0, body: 3, bottom: 0 };
+    const { bean, gos, destroy } = makeBeanHarness(RowNumbersService, {
+      gridOptions: { rowNumbers: true, cellSelection: true },
+      beans: {
+        rangeSvc: { setCellRange },
+        gridApi: {
+          getAllDisplayedColumns: () => ['c1', 'c2'],
+          getPinnedTopRowCount: () => counts.top,
+          getPinnedBottomRowCount: () => counts.bottom,
+          getDisplayedRowCount: () => counts.body,
+        },
+      },
+    });
+    const header = rowNumberCol as unknown as Parameters<typeof bean.handleKeyDownOnHeader>[0];
+
+    const space = keyEvent(' ');
+    bean.handleKeyDownOnHeader(header, space);
+    expect(space.preventDefault).toHaveBeenCalled();
+    expect(setCellRange).toHaveBeenLastCalledWith({
+      rowStartIndex: 0,
+      rowStartPinned: null,
+      rowEndIndex: 2,
+      rowEndPinned: null,
+      columns: ['c1', 'c2'],
+    });
+
+    // Pinned rows: from the first pinned-top row to the last pinned-bottom row.
+    counts.top = 1;
+    counts.bottom = 2;
+    bean.handleKeyDownOnHeader(header, keyEvent('Enter'));
+    expect(setCellRange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ rowStartIndex: 0, rowStartPinned: 'top', rowEndIndex: 1, rowEndPinned: 'bottom' }),
+    );
+
+    // Only pinned-top rows.
+    counts.body = 0;
+    counts.bottom = 0;
+    bean.handleKeyDownOnHeader(header, keyEvent('Enter'));
+    expect(setCellRange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ rowStartPinned: 'top', rowEndIndex: 0, rowEndPinned: 'top' }),
+    );
+    expect(setCellRange).toHaveBeenCalledTimes(3);
+
+    // No rows, other keys, other columns, or cell selection off: nothing happens.
+    counts.top = 0;
+    bean.handleKeyDownOnHeader(header, keyEvent('Enter'));
+    counts.body = 3;
+    const other = keyEvent('a');
+    bean.handleKeyDownOnHeader(header, other);
+    expect(other.preventDefault).not.toHaveBeenCalled();
+    bean.handleKeyDownOnHeader(otherCol as unknown as typeof header, keyEvent(' '));
+    gos.set('cellSelection', false);
+    bean.handleKeyDownOnHeader(header, keyEvent(' '));
+    expect(setCellRange).toHaveBeenCalledTimes(3);
     destroy();
   });
 
@@ -208,5 +323,9 @@ function colChartDataType(colDef: ColDef): unknown {
  * when the column exists) short-circuiting before it reaches real beans.
  */
 function colModelStub(): Record<string, unknown> {
-  return { colModel: { refreshAll: vi.fn(), colDefList: [] } };
+  return { colModel: { refreshAll: vi.fn(), beginColUpdate: vi.fn(), endColUpdate: vi.fn(), colDefList: [] } };
+}
+
+function keyEvent(key: string): KeyboardEvent {
+  return { key, preventDefault: vi.fn() } as unknown as KeyboardEvent;
 }

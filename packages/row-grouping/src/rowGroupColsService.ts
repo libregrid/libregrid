@@ -40,12 +40,17 @@ export class RowGroupColsService extends BeanStub implements IRowGroupColsServic
     return this.pending;
   }
 
-  public extractCol(col: AgColumn, colIsNew: boolean): void {
+  public extractCol(col: AgColumn, colIsNew: boolean, _source?: ColumnEventType): void {
     if (!col.primary) return;
     this.staged ??= [];
     if (colDefWantsRowGroup(col, colIsNew) && !this.staged.includes(col)) {
       this.staged.push(col);
     }
+  }
+
+  /** Same test as `extractCol`, with no staging. */
+  public willExtractCol(col: AgColumn, colIsNew: boolean): boolean {
+    return !!col.primary && colDefWantsRowGroup(col, colIsNew);
   }
 
   public commitExtract(source: ColumnEventType): void {

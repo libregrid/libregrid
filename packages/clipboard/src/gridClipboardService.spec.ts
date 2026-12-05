@@ -185,4 +185,25 @@ describe('GridClipboardService paste', () => {
     ]);
     bean.pasteData('ignored');
   });
+  it('reports whether a copy acts on a cell range', () => {
+    const column = { getColId: () => 'name', getColDef: () => ({ field: 'name' }) };
+    let ranges: unknown[] = [];
+    const { bean } = makeBeanHarness(GridClipboardService, {
+      beans: {
+        rangeSvc: { getCellRanges: () => ranges },
+        gridApi: { getSelectedNodes: () => [{ data: { name: 'a' } }] },
+      },
+    });
+    // Selected rows alone: copyToClipboard copies the ranges only.
+    expect(bean.copiesRangeOrSelectedRows()).toBe(false);
+    // A range without an end row is not copied.
+    ranges = [{ startRow: { rowIndex: 0 }, columns: [column] }];
+    expect(bean.copiesRangeOrSelectedRows()).toBe(false);
+    ranges = [{ startRow: { rowIndex: 0 }, endRow: { rowIndex: 1 }, columns: [column] }];
+    expect(bean.copiesRangeOrSelectedRows()).toBe(true);
+  });
+  it('reports no range when cell selection is not registered', () => {
+    const { bean } = makeBeanHarness(GridClipboardService, {});
+    expect(bean.copiesRangeOrSelectedRows()).toBe(false);
+  });
 });

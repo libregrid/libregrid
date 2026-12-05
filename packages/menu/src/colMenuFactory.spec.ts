@@ -127,6 +127,76 @@ describe('ColumnMenuFactory', () => {
     expect(positionPopupUnderMouseEvent).toHaveBeenCalledWith(expect.objectContaining({ mouseEvent: event }));
   });
 
+  it('anchors to the current header from getEventSource and returns focus to it on a keyboard close', () => {
+    const addPopup = vi.fn((popup: PopupOptions & { anchorToElement?: unknown; eventSourceToIgnore?: unknown }) => {
+      document.body.appendChild(popup.eChild);
+      return { hideFunc: vi.fn() };
+    });
+    const positionPopupByComponent = vi.fn();
+    const { bean } = makeBeanHarness(ColumnMenuFactory, {
+      beans: {
+        gridApi: {},
+        menuItemMapper: { mapItems: vi.fn(() => [{ name: 'Item' }]) } as unknown as MenuItemMapper,
+        popupSvc: { addPopup, positionPopupByComponent, positionPopupUnderMouseEvent: vi.fn() },
+      },
+    });
+    // The header rendered again after the menu opened: the first button is detached.
+    const staleButton = document.createElement('span');
+    const header = document.createElement('div');
+    header.tabIndex = -1;
+    const currentButton = document.createElement('span');
+    header.appendChild(currentButton);
+    document.body.appendChild(header);
+    const getEventSource = () => currentButton;
+
+    bean.showMenuAfterButtonClick(createColumn() as never, staleButton, 'columnMenu', undefined, { getEventSource });
+    const popup = addPopup.mock.calls[0]?.[0] as PopupOptions & { anchorToElement?: unknown; eventSourceToIgnore?: unknown };
+    expect(popup.anchorToElement).toBe(getEventSource);
+    expect(popup.eventSourceToIgnore).toBe(getEventSource);
+    popup.positionCallback();
+    expect(positionPopupByComponent).toHaveBeenCalledWith(expect.objectContaining({ eventSource: currentButton }));
+
+    popup.afterGuiAttached();
+    expect(popup.eChild.contains(document.activeElement)).toBe(true);
+    // Escape in the menu closes it without an event.
+    popup.closedCallback();
+    expect(document.activeElement).toBe(header);
+    popup.eChild.remove();
+    header.remove();
+  });
+
+  it('passes getEventSource from a header context menu and keeps focus on a pointer close', () => {
+    const addPopup = vi.fn((popup: PopupOptions & { anchorToElement?: unknown }) => {
+      document.body.appendChild(popup.eChild);
+      return { hideFunc: vi.fn() };
+    });
+    const { bean } = makeBeanHarness(ColumnMenuFactory, {
+      beans: {
+        gridApi: {},
+        menuItemMapper: { mapItems: vi.fn(() => [{ name: 'Item' }]) } as unknown as MenuItemMapper,
+        popupSvc: { addPopup, positionPopupUnderMouseEvent: vi.fn() },
+      },
+    });
+    const header = document.createElement('div');
+    header.tabIndex = -1;
+    const outside = document.createElement('button');
+    document.body.append(header, outside);
+    const getEventSource = vi.fn(() => header);
+    const event = new MouseEvent('contextmenu', { cancelable: true });
+
+    bean.showMenuAfterContextMenuEvent(createColumn() as never, event, null, getEventSource);
+    expect(event.defaultPrevented).toBe(true);
+    const popup = addPopup.mock.calls[0]?.[0] as PopupOptions & { anchorToElement?: unknown };
+    expect(popup.anchorToElement).toBe(getEventSource);
+
+    outside.focus();
+    popup.closedCallback(new MouseEvent('mousedown'));
+    expect(document.activeElement).toBe(outside);
+    popup.eChild.remove();
+    header.remove();
+    outside.remove();
+  });
+
   it('honours header menu, filter-button, and context-menu suppression', () => {
     const addPopup = vi.fn(() => ({ hideFunc: vi.fn() }));
     const { bean } = makeBeanHarness(ColumnMenuFactory, {

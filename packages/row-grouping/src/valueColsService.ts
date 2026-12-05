@@ -45,7 +45,7 @@ export class ValueColsService extends BeanStub implements IValueColsService, Nam
     return this.pending;
   }
 
-  public extractCol(col: AgColumn, colIsNew: boolean): void {
+  public extractCol(col: AgColumn, colIsNew: boolean, _source?: ColumnEventType): void {
     if (!col.primary) return;
     this.staged ??= [];
     const wanted = colDefWantsValue(col, colIsNew);

@@ -19,6 +19,35 @@ describe('AdvancedFilterService options and module API', () => {
     expect(service.doesFilterPass({ data: { name: 'x-ray' } } as never)).toBe(true);
     const expression = new AdvancedFilterExpressionService(); expect(expression.serialise(expression.parse('[name] = "x"', [{ id: 'name' }]).model!)).toBe('[name] = "x"');
   });
+  it('applies or holds a model with its source, depending on cell data type inference', () => {
+    const { service, changed } = configured({ enableAdvancedFilter: true });
+    const beans = (service as unknown as { beans: { dataTypeSvc?: { isPendingInference: boolean } } }).beans;
+    const first = { filterType: 'text' as const, colId: 'name', type: 'contains' as const, filter: 'a' };
+    const second = { filterType: 'text' as const, colId: 'name', type: 'contains' as const, filter: 'b' };
+    service.setModelOrDefer(first, 'api');
+    expect(service.getModel()).toEqual(first); expect(service.getLatestModel()).toEqual(first);
+    expect(changed).toHaveBeenCalledTimes(1); expect(changed).toHaveBeenLastCalledWith({ source: 'api' });
+    beans.dataTypeSvc = { isPendingInference: true };
+    service.setModelOrDefer(null, 'api'); service.setModelOrDefer(second, 'advancedFilter');
+    expect(service.getModel()).toEqual(first); expect(service.getLatestModel()).toEqual(second);
+    expect(changed).toHaveBeenCalledTimes(1);
+    beans.dataTypeSvc.isPendingInference = false;
+    (service as unknown as { applyDeferredModel(): void }).applyDeferredModel();
+    expect(service.getModel()).toEqual(second); expect(service.getLatestModel()).toEqual(second);
+    expect(changed).toHaveBeenCalledTimes(2); expect(changed).toHaveBeenLastCalledWith({ source: 'advancedFilter' });
+    (service as unknown as { applyDeferredModel(): void }).applyDeferredModel();
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+  it('drops a held model when setModel replaces it', () => {
+    const { service, changed } = configured({ enableAdvancedFilter: true });
+    (service as unknown as { beans: { dataTypeSvc?: { isPendingInference: boolean } } }).beans.dataTypeSvc = { isPendingInference: true };
+    service.setModelOrDefer({ filterType: 'text', colId: 'name', type: 'contains', filter: 'held' }, 'api');
+    expect(service.getLatestModel()).toEqual(expect.objectContaining({ filter: 'held' }));
+    service.setModel(null);
+    expect(service.getLatestModel()).toBeNull();
+    (service as unknown as { applyDeferredModel(): void }).applyDeferredModel();
+    expect(service.getModel()).toBeNull(); expect(changed).not.toHaveBeenCalled();
+  });
   it('honours configured header/builder buttons and exercises public API delegates', () => {
     const parent = document.createElement('div'); const { service, events } = configured({ enableAdvancedFilter: true, includeHiddenColumnsInAdvancedFilter: true, advancedFilterParent: parent, advancedFilterParams: { buttons: ['apply', 'clear', 'reset', 'cancel'], suppressBuilderButton: true }, advancedFilterBuilderParams: { buttons: ['clear', 'reset', 'cancel', 'apply'], showMoveButtons: true, suppressFullScreenButton: true, minWidth: 400 } });
     document.body.append(parent); expect(service.columns()).toHaveLength(2);

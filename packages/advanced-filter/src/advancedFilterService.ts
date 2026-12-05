@@ -1,10 +1,12 @@
-import { BeanStub, type AdvancedFilterModel, type IAdvancedFilterCtrl, type IAdvancedFilterService, type IPinnedSectionCompHost, type NamedBean, type RowNode } from 'ag-grid-community';
+import { BeanStub, type AdvancedFilterModel, type FilterChangedEventSourceType, type IAdvancedFilterCtrl, type IAdvancedFilterService, type IPinnedSectionCompHost, type NamedBean, type RowNode } from 'ag-grid-community';
 import { evaluateAdvancedFilterModel, parseAdvancedFilterExpression, serialiseAdvancedFilterModel, type ColumnKind, type ExpressionColumn } from './expression';
 import type { AdvancedFilterExpressionService } from './advancedFilterExpressionService';
 import { AdvancedFilterBuilder, type AdvancedFilterBuilderOptions } from './advancedFilterBuilder';
 
 type ColumnLike = { getId(): string; getColDef(): { field?: string; cellDataType?: unknown; hide?: boolean; headerName?: string } };
-type GridBeans = { colModel?: { getCols(): ColumnLike[] }; valueSvc?: { getValue(column: ColumnLike, node: RowNode, type: string, ignoreAggData?: boolean): unknown }; eventSvc?: { dispatchEvent(event: object): void } };
+type GridBeans = { colModel?: { getCols(): ColumnLike[] }; valueSvc?: { getValue(column: ColumnLike, node: RowNode, type: string, ignoreAggData?: boolean): unknown }; eventSvc?: { dispatchEvent(event: object): void }; dataTypeSvc?: { isPendingInference?: boolean }; filterManager?: { onFilterChanged(params: { source?: FilterChangedEventSourceType }): void } };
+/** A model set through the API while cell data types are still being inferred. */
+type DeferredModel = { model: AdvancedFilterModel | null; source: FilterChangedEventSourceType };
 
 /**
  * The `advancedFilter` bean consumed by Community's FilterManager.
@@ -14,15 +16,35 @@ export class AdvancedFilterService extends BeanStub implements IAdvancedFilterSe
   public beanName = 'advancedFilter' as const;
   private model: AdvancedFilterModel | null = null;
   private valid = true;
+  private deferred: DeferredModel | undefined;
   private readonly ctrl: AdvancedFilterController;
 
   public constructor() { super(); this.ctrl = new AdvancedFilterController(this); }
+  public postConstruct(): void { this.addManagedEventListeners({ dataTypesInferred: () => this.applyDeferredModel() }); }
   public override destroy(): void { this.ctrl.destroy(); super.destroy(); }
   public isEnabled(): boolean { return this.gos.get('enableAdvancedFilter') === true; }
   public isFilterPresent(): boolean { return this.model !== null; }
   public isHeaderActive(): boolean { return this.isEnabled(); }
   public getModel(): AdvancedFilterModel | null { return this.model ? structuredClone(this.model) : null; }
-  public setModel(model: AdvancedFilterModel | null): void { this.model = model ? structuredClone(model) : null; this.valid = this.validateModel(this.model); this.ctrl.sync(); }
+  /** The model the API reads: the applied one, or the last one held until cell data types are inferred. */
+  public getLatestModel(): AdvancedFilterModel | null {
+    if (!this.deferred) return this.getModel();
+    return this.deferred.model ? structuredClone(this.deferred.model) : null;
+  }
+  /** Sets the model and replaces any model held for data types. */
+  public setModel(model: AdvancedFilterModel | null): void { this.deferred = undefined; this.model = model ? structuredClone(model) : null; this.valid = this.validateModel(this.model); this.ctrl.sync(); }
+  /**
+   * Sets the model and reports the change with `source`. While cell data types are inferred, holds the
+   * model and source instead. A later call replaces the held pair; `dataTypesInferred` applies it.
+   */
+  public setModelOrDefer(model: AdvancedFilterModel | null, source: FilterChangedEventSourceType): void {
+    if ((this.beans as GridBeans).dataTypeSvc?.isPendingInference) {
+      this.deferred = { model: model ? structuredClone(model) : null, source };
+      return;
+    }
+    this.setModel(model);
+    (this.beans as GridBeans).filterManager?.onFilterChanged({ source });
+  }
   public getCtrl(): IAdvancedFilterCtrl { return this.ctrl; }
   public updateValidity(): boolean { const wasValid = this.valid; this.valid = this.validateModel(this.model); return wasValid !== this.valid; }
   public doesFilterPass(node: RowNode): boolean {
@@ -53,6 +75,13 @@ export class AdvancedFilterService extends BeanStub implements IAdvancedFilterSe
   public headerButtons(): readonly string[] { return (this.gos.get('advancedFilterParams') as { buttons?: string[] } | undefined)?.buttons ?? ['apply']; }
   public builderButtons(): readonly string[] { return (this.gos.get('advancedFilterBuilderParams') as { buttons?: string[] } | undefined)?.buttons ?? ['cancel', 'apply']; }
   public builderOptions(): AdvancedFilterBuilderOptions { return (this.gos.get('advancedFilterBuilderParams') as AdvancedFilterBuilderOptions | undefined) ?? {}; }
+  private applyDeferredModel(): void {
+    const deferred = this.deferred;
+    if (!deferred) return;
+    this.deferred = undefined;
+    // Do not apply a held model after the advanced filter is disabled.
+    if (this.isEnabled()) this.setModelOrDefer(deferred.model, deferred.source);
+  }
   private valueFor(node: RowNode, colId: string): unknown {
     const columns = (this.beans as GridBeans).colModel?.getCols() ?? [];
     const column = columns.find((candidate) => candidate.getId() === colId);
