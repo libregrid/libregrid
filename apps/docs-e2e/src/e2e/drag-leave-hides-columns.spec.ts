@@ -7,7 +7,11 @@ import { test, expect, type Page } from '@playwright/test';
 async function dragRegionHeaderOutOfGrid(page: Page): Promise<void> {
   const header = page.getByRole('columnheader', { name: 'Region' });
   await header.scrollIntoViewIfNeeded();
-  await page.evaluate(() => window.scrollBy(0, 120)); // leave room above the grid to drop into
+  // Leave room above the grid to drop into. The docs site sets
+  // `scroll-behavior: smooth`, so scroll instantly: otherwise Firefox and
+  // WebKit are still scrolling when the boxes below are measured, and the
+  // "outside" drop point lands inside the grid.
+  await page.evaluate(() => window.scrollBy({ top: 120, behavior: 'instant' }));
   const headerBox = (await header.boundingBox())!;
   const gridBox = (await page.getByTestId('demo-grid').boundingBox())!;
   const x = headerBox.x + headerBox.width / 2;
