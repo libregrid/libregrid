@@ -1,5 +1,19 @@
 # @libregrid/tree-data
 
+## 1.4.0
+
+### Patch Changes
+
+- Updated dependencies [dae02dd]
+- Updated dependencies [870f984]
+- Updated dependencies [855cb13]
+- Updated dependencies [61c1bb2]
+- Updated dependencies [42096ed]
+- Updated dependencies [8291a1c]
+- Updated dependencies [e28b1fc]
+  - @libregrid/core@1.4.0
+  - @libregrid/row-grouping@1.4.0
+
 ## 1.3.5
 
 ### Patch Changes

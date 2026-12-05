@@ -1,5 +1,11 @@
 # @libregrid/ai-client
 
+## 1.4.0
+
+### Patch Changes
+
+- @libregrid/ai-protocol@1.4.0
+
 ## 1.3.5
 
 ### Patch Changes

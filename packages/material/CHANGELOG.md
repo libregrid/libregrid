@@ -1,5 +1,18 @@
 # @libregrid/material
 
+## 1.4.0
+
+### Patch Changes
+
+- Updated dependencies [dae02dd]
+- Updated dependencies [855cb13]
+- Updated dependencies [8291a1c]
+  - @libregrid/core@1.4.0
+  - @libregrid/menu@1.4.0
+  - @libregrid/columns-tool-panel@1.4.0
+  - @libregrid/rich-select@1.4.0
+  - @libregrid/side-bar@1.4.0
+
 ## 1.3.5
 
 ### Patch Changes
