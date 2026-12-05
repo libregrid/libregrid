@@ -5,6 +5,13 @@ import { openColumnFilterPopup } from './filterPopup';
 // Import for the module-scope registration side effect of default items.
 import './defaultItems';
 
+/**
+ * The popup attaches its Esc and click-outside listeners one task after it
+ * opens (so the opening click cannot close it). Wait for that task before
+ * acting: on a slow runner `vi.waitFor` can see the popup first.
+ */
+const listenersAttached = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 describe('columnFilter menu item', () => {
   it('contributes a Filter item only for columns with a filter', () => {
     const contribution = _readGlobalStore().get('columnFilter');
@@ -47,6 +54,7 @@ describe('columnFilter menu item', () => {
     expect(popup.contains(gui)).toBe(true);
     expect(afterGuiAttached).toHaveBeenCalledWith({ container: 'columnFilter' });
 
+    await listenersAttached();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(document.body.contains(popup)).toBe(false);
     expect(afterGuiDetached).toHaveBeenCalled();
@@ -59,6 +67,7 @@ describe('columnFilter menu item', () => {
     } as never;
     openColumnFilterPopup(api, 'country');
     await vi.waitFor(() => expect(document.body.querySelector('.lgr-column-filter-popup')).not.toBeNull());
+    await listenersAttached();
     document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     await vi.waitFor(() => expect(document.body.querySelector('.lgr-column-filter-popup')).toBeNull());
   });
