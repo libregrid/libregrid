@@ -37,6 +37,29 @@ Audited 2026-08-14; counts refreshed 2026-09-10 against the domain files (1.3.1 
    still recomputes all value columns rather than only changed columns
    (see [`row-grouping.md`](row-grouping.md) → "Editing Groups").
 
+## AG Grid 36.3 additions not yet shipped
+
+Release 1.4.0 supports ag-grid-community 36.3.0: every Community seam that
+changed in 36.3 is implemented (see [ADR 0003](../adr/0003-version-compat-policy.md)).
+36.3 also adds these Enterprise features. LibreGrid does not have them yet:
+
+- **Set filter:** `preservePreviousValues`, `preservePreviousValuesLimit` and
+  `preservePreviousValuesLabel` (keep values that leave the data in the filter
+  list), and the `clearPreservedValues` / `clearUnselectedPreservedValues`
+  filter actions. The actions do nothing.
+- **Calculated columns:** the `isColumnReferenceable`, `getValidationErrors`,
+  `applyDebounce` and `processColDef` options; `ColDef.calculatedColumnReadOnly`;
+  the `calculatedColumnChanged` event. LibreGrid keeps and returns saved
+  expression errors (`calculatedExpressionError` in grid state) but does not
+  create them. The three new grid API functions ship.
+- **Grand total:** `alwaysShowGrandTotalRow`.
+- **Menus:** the `moveLeft` / `moveRight` column menu items; the drop-zone pill
+  menu (`getColumnDropZoneMenuItems`, items `moveUp`, `moveDown`, `moveLeft`,
+  `moveRight`); the `moveUp` / `moveDown` columns tool panel items.
+- **Columns tool panel:** the `reset` button (`ColumnToolPanelAction`).
+- **Filters tool panel:** `api.getToolPanelInstance('filters-new')` does not
+  return the LibreGrid panel, which is registered as `'filters'`.
+
 ## Post-1.0 candidates (phase-13 13A) and remaining Class A items
 
 Documented as optional long-tail work, only shipped if justified after a clean audit:
@@ -56,8 +79,8 @@ Documented as optional long-tail work, only shipped if justified after a clean a
 
 | Domain | ✅ | 🟡 | ❌ | File |
 | --- | --- | --- | --- | --- |
-| Row grouping | 64 | 5 | 19 | [`row-grouping.md`](row-grouping.md) — Phase 21 (A8) adds group-value editing and deferred aggregate refresh; `aggregateOnlyChangedColumns` remains partial |
-| Aggregation | 31 | 7 | 2 | [`aggregation.md`](aggregation.md) |
+| Row grouping | 65 | 4 | 19 | [`row-grouping.md`](row-grouping.md) — Phase 21 (A8) adds group-value editing and deferred aggregate refresh; `aggregateOnlyChangedColumns` remains partial |
+| Aggregation | 32 | 6 | 2 | [`aggregation.md`](aggregation.md) |
 | Pivoting | 23 | 2 | 0 | [`pivoting.md`](pivoting.md) |
 | Server-side row model | 55 | 0 | 0 | [`server-side-row-model.md`](server-side-row-model.md) |
 | Viewport row model | 15 | 0 | 0 | [`viewport-row-model.md`](viewport-row-model.md) |
