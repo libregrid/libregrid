@@ -1,5 +1,35 @@
 # @libregrid/columns-tool-panel
 
+## 1.4.0
+
+### Minor Changes
+
+- 855cb13: When the user groups a column from the row-group panel, the columns tool panel
+  or the column menu, hide it; when the user ungroups it, show it again. This
+  matches the documented AG Grid behaviour for user grouping. Implement
+  `suppressGroupChangesColumnVisibility` (`true`, `'suppressHideOnGroup'`,
+  `'suppressShowOnUngroup'`) and the deprecated `suppressRowGroupHidesColumns` /
+  `suppressMakeColumnVisibleAfterUnGroup`.
+
+  Grouping through the API (`addRowGroupColumns`, `removeRowGroupColumns`,
+  `setRowGroupColumns`, column state, `colDef.rowGroup`) does not change column
+  visibility. `@libregrid/core` exports `changeRowGroupsFromUi` for UI packages.
+
+- 8291a1c: Implement `groupLockGroupColumns`. The user can no longer remove or reorder the
+  first N row-group columns (`-1` for all), or move other columns into their
+  positions, from the row-group panel, the columns tool panel's Row Groups
+  section, or the column menu ("Stop grouping" is disabled for a locked column).
+  The grid API is unaffected. `@libregrid/core` exports `getLockedGroupCount` and
+  `isRowGroupColumnLocked`.
+
+### Patch Changes
+
+- Updated dependencies [dae02dd]
+- Updated dependencies [855cb13]
+- Updated dependencies [8291a1c]
+  - @libregrid/core@1.4.0
+  - @libregrid/side-bar@1.4.0
+
 ## 1.3.5
 
 ### Patch Changes

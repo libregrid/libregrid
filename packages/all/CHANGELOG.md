@@ -1,5 +1,48 @@
 # @libregrid/all
 
+## 1.4.0
+
+### Patch Changes
+
+- Updated dependencies [dae02dd]
+- Updated dependencies [870f984]
+- Updated dependencies [855cb13]
+- Updated dependencies [61c1bb2]
+- Updated dependencies [42096ed]
+- Updated dependencies [8291a1c]
+- Updated dependencies [e28b1fc]
+  - @libregrid/advanced-filter@1.4.0
+  - @libregrid/ai-toolkit@1.4.0
+  - @libregrid/cell-selection@1.4.0
+  - @libregrid/clipboard@1.4.0
+  - @libregrid/core@1.4.0
+  - @libregrid/filters-tool-panel@1.4.0
+  - @libregrid/formulas@1.4.0
+  - @libregrid/master-detail@1.4.0
+  - @libregrid/menu@1.4.0
+  - @libregrid/notes@1.4.0
+  - @libregrid/pivot@1.4.0
+  - @libregrid/row-grouping@1.4.0
+  - @libregrid/row-numbers@1.4.0
+  - @libregrid/server-side-row-model@1.4.0
+  - @libregrid/server-side-selection@1.4.0
+  - @libregrid/columns-tool-panel@1.4.0
+  - @libregrid/angular@1.4.0
+  - @libregrid/batch-edit@1.4.0
+  - @libregrid/column-header-edit@1.4.0
+  - @libregrid/excel-export@1.4.0
+  - @libregrid/find@1.4.0
+  - @libregrid/integrated-charts@1.4.0
+  - @libregrid/material@1.4.0
+  - @libregrid/multi-filter@1.4.0
+  - @libregrid/rich-select@1.4.0
+  - @libregrid/set-filter@1.4.0
+  - @libregrid/side-bar@1.4.0
+  - @libregrid/sparklines@1.4.0
+  - @libregrid/status-bar@1.4.0
+  - @libregrid/tree-data@1.4.0
+  - @libregrid/viewport-row-model@1.4.0
+
 ## 1.3.5
 
 ### Patch Changes
