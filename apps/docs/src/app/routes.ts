@@ -37,6 +37,7 @@ export const NAV: ReadonlyArray<{ path: string; label: string }> = [
   { path: 'column-header-edit', label: 'Column Header Edit' },
   { path: 'notes', label: 'Cell Notes' },
   { path: 'ai-toolkit', label: 'AI Toolkit' },
+  { path: 'ai-self-hosting', label: 'Self-hosted AI' },
   { path: 'angular', label: 'Angular' },
   { path: 'material', label: 'Material theme bridge' },
   { path: 'api', label: 'API Reference' },
@@ -207,6 +208,11 @@ export const routes: Routes = [
     path: 'ai-toolkit',
     loadComponent: () => import('./routes/ai-toolkit').then((m) => m.AiToolkitDemo),
     title: 'LibreGrid — AI Toolkit',
+  },
+  {
+    path: 'ai-self-hosting',
+    loadComponent: () => import('./routes/ai-self-hosting').then((m) => m.AiSelfHosting),
+    title: 'LibreGrid — Self-hosted AI',
   },
   // Perf-harness route for apps/bench; only registered on a local dev server so
   // it is not publicly reachable in production.

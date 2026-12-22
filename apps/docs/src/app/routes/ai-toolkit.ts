@@ -515,7 +515,7 @@ function loadTurnstile(): Promise<void> {
     <lgr-docs-feature-page-shell
       eyebrow="Bring your own model"
       title="Turn plain language into validated grid changes"
-      summary="Let users describe the view they want in plain language, with every request checked twice before anything changes. Provider keys never enter the browser."
+      summary="Turn requests into validated grid changes with a self-hosted model or a hosted API. Provider keys never enter the browser."
       [packages]="['@libregrid/ai-toolkit', '@libregrid/ai-client', '@libregrid/ai-protocol', '@libregrid/ai-gateway']"
       [values]="values"
     >
@@ -528,6 +528,7 @@ function loadTurnstile(): Promise<void> {
             <strong>Jev first, chat when needed.</strong> Jev 1.16 can choose from the grid’s
             allowed actions without a chat call. If a command is unsupported or confidence is low,
             the gateway can ask Nemotron 3.5 Super VL Free instead.
+            This public demo uses OpenRouter and Cloudflare Turnstile. Use sample data only.
           </p>
         }
         <p class="lgr-ai-flow">
@@ -731,7 +732,7 @@ export class AiToolkitDemo {
   protected readonly checklist = CHECKLIST;
   protected readonly values = [
     { icon: 'auto_awesome', title: 'Plain-language control', description: 'Users ask for filters, sorts, grouping, pivot, sizing, visibility, and aggregation across seven supported features.' },
-    { icon: 'key', title: 'Keys stay server-side', description: 'The browser calls only your endpoint; your server holds the credentials and chooses the model.' },
+    { icon: 'dns', title: 'Self-host an AI model', link: '/ai-self-hosting', description: 'Run the gateway and model on your own network. No public AI service is required.' },
     { icon: 'fact_check', title: 'Validate before you apply', description: 'Every response is revalidated against the live grid; turn on “Show request and validate” to review changes as a diff before applying.' },
   ];
   protected readonly artifacts = signal<{
