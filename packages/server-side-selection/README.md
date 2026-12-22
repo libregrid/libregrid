@@ -10,10 +10,10 @@ sessions when implemented by your backend.
 ## Install
 
 ```bash
-npm install "ag-grid-community@^36.3.0" @libregrid/server-side-selection
+npm install "ag-grid-community@^37.0.0" @libregrid/server-side-selection
 ```
 
-Requires `ag-grid-community >=36.1.0 <37` as a peer dependency.
+Requires `ag-grid-community >=37.0.0 <38` as a peer dependency.
 `@libregrid/server-side-row-model` (and `@libregrid/core`) are installed
 automatically.
 

@@ -20,12 +20,12 @@
   "type": "module",
   "sideEffects": false,
   "peerDependencies": {
-    "@angular/common": ">=20.0.0",
-    "@angular/core": ">=20.0.0",
-    "@angular/cdk": ">=20.0.0",
-    "@angular/material": ">=20.0.0",
-    "ag-charts-community": ">=14.1.0 <15",
-    "ag-grid-community": ">=36.1.0 <37"
+    "@angular/common": ">=21.0.0",
+    "@angular/core": ">=21.0.0",
+    "@angular/cdk": ">=21.0.0 <23",
+    "@angular/material": ">=21.0.0",
+    "ag-charts-community": ">=15.0.0 <16",
+    "ag-grid-community": ">=37.0.0 <38"
   },
   "dependencies": {
     "@libregrid/advanced-filter": "^1.4.0",

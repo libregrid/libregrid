@@ -26,8 +26,7 @@ export class PivotResultColsService extends BeanStub implements IPivotResultCols
   public pivotGroupsById = new Map<string, AgProvidedColumnGroup>();
   public pivotAllGroups: AgProvidedColumnGroup[] = [];
   public suppliedColDefs: PivotDef[] | null = null;
-  private existingByKey = new Map<string | ColDef, AgColumn>();
-  private existingById: Record<string, AgColumn> = Object.create(null);
+  public pivotBuild: ReturnType<typeof _buildColumnTree> | null = null;
   private aggregationOrdered: AgColumn[] | null = null;
 
   public buildColsInStateOrder(): AgColumn[] {
@@ -64,26 +63,14 @@ export class PivotResultColsService extends BeanStub implements IPivotResultCols
   }
 
   private build(defs: PivotDef[], source: ColumnEventType): void {
-    const build = _buildColumnTree(
-      this.beans,
-      defs,
-      false,
-      this.pivotGroupsById,
-      this.existingByKey,
-      this.existingById,
-      source,
-      true,
-      this.beans.colModel.nextBuildToken(),
-      null,
-    );
+    const build = _buildColumnTree(this.beans, defs, false, this.pivotBuild, source, true);
+    this.pivotBuild = build;
     this.pivotCols = build.columns;
     this.pivotTree = build.columnTree;
     this.pivotTreeDepth = build.treeDepth;
     this.pivotHasMarryChildren = build.marryChildren;
     this.pivotGroupsById = build.groupsById;
     this.pivotAllGroups = build.allGroups;
-    this.existingByKey = build.colsByKey;
-    this.existingById = Object.fromEntries(build.columns.map((column) => [column.getColId(), column]));
     this.aggregationOrdered = null;
     this.refreshColumns(source);
   }
@@ -95,9 +82,18 @@ export class PivotResultColsService extends BeanStub implements IPivotResultCols
 
   public resortPivotResultCols(source: ColumnEventType): void { this.refreshColumns(source); }
   public getAggregationOrderedList(): AgColumn[] | null { return this.aggregationOrdered ??= this.pivotCols?.slice() ?? null; }
-  public recreateColDefsForSource(_sourceCol: AgColumn, _source: ColumnEventType): void { /* rebuilt by pivot stage */ }
+  public recreateColDefsForSource(_column: AgColumn, source: ColumnEventType): void {
+    this.beans.pivotStage?.refreshColDefs(source);
+  }
+  public onValueColRenamed(column: AgColumn, source: ColumnEventType): void {
+    if (column.isValueActive()) this.recreateColDefsForSource(column, source);
+  }
+  public reapplyStateForSource(column: AgColumn, source: ColumnEventType): void {
+    this.recreateColDefsForSource(column, source);
+  }
 
   private clear(source: ColumnEventType): void {
+    this.pivotBuild = null;
     this.pivotCols = null;
     this.pivotTree = [];
     this.pivotTreeDepth = 0;
@@ -130,10 +126,11 @@ export function createGeneratedPivotDefs(
     }
     branch.leaves.push(keys);
   }
-  const make = (branch: Branch, depth: number): PivotDef[] => {
+  const make = (branch: Branch, path: string[]): PivotDef[] => {
     const result: PivotDef[] = [];
     for (const [key, child] of branch.children) {
-      const children = depth + 1 === keySets[0]?.length
+      const groupPath = [...path, key];
+      const children = groupPath.length === keySets[0]?.length
         ? child.leaves.flatMap((keys) => valueColumns.map((valueColumn) => ({
             colId: keyId(keys, valueColumn.getColId()),
             headerName: valueColumns.length === 1 ? key : valueColumn.getColDef().headerName ?? valueColumn.getColId(),
@@ -143,13 +140,13 @@ export function createGeneratedPivotDefs(
             ...groupEditingDef(valueColumn.getColDef()),
             sortable: true,
           } satisfies ColDef)))
-        : make(child, depth + 1);
-      result.push({ groupId: `lgr-pivot-group:${depth}:${key}`, headerName: key, marryChildren: true, children });
+        : make(child, groupPath);
+      result.push({ groupId: `lgr-pivot-group:${JSON.stringify(groupPath)}`, headerName: key, marryChildren: true, children });
     }
     return result;
   };
   if (keySets.length === 0 || valueColumns.length === 0) return [];
-  return make(root, 0);
+  return make(root, []);
 }
 
 export function generatedPivotColumnId(keys: readonly string[], valueId: string): string { return keyId(keys, valueId); }

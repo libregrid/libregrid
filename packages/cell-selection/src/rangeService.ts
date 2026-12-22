@@ -255,7 +255,7 @@ export class RangeService extends BeanStub implements NamedBean {
   }
   public createHeaderGroupCellMouseListenerFeature(column: Column, eGui: HTMLElement): BeanStub {
     const feature = new RangeHeaderMouseFeature();
-    feature.addManagedElementListeners(eGui, {
+    feature.addManagedListeners(eGui, {
       mousedown: (event?: MouseEvent) => { if (event) this.handleColumnSelection(column, event); },
     });
     return feature;
@@ -668,7 +668,7 @@ class RangeDragFeature extends BeanStub {
     super();
   }
   public postConstruct(): void {
-    this.addManagedElementListeners(this.container, {
+    this.addManagedListeners(this.container, {
       mousedown: (event) => this.startDrag(event as MouseEvent),
       mousemove: (event) => {
         this.extendDragTo(this.elementUnder(event as MouseEvent));

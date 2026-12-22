@@ -13,10 +13,10 @@ For an application, install a feature package such as
 automatically. Install core directly when building your own integration:
 
 ```bash
-npm install "ag-grid-community@^36.3.0" @libregrid/core
+npm install "ag-grid-community@^37.0.0" @libregrid/core
 ```
 
-Requires `ag-grid-community >=36.1.0 <37`. Keep LibreGrid packages on the
+Requires `ag-grid-community >=37.0.0 <38`. Keep LibreGrid packages on the
 same release version so they resolve one core instance.
 
 ## Usage

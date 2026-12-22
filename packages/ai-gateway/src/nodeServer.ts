@@ -43,7 +43,11 @@ export function createNodeGatewayServer(options: NodeGatewayServerOptions): Serv
         else if (value !== undefined) headers.set(key, value);
       }
       const body = await nodeBody(incoming, options.maxBodyBytes ?? 512 * 1024);
-      const requestInit: RequestInit = { method: incoming.method ?? 'GET', headers };
+      const controller = new AbortController();
+      outgoing.once('close', () => {
+        if (!outgoing.writableFinished) controller.abort();
+      });
+      const requestInit: RequestInit = { method: incoming.method ?? 'GET', headers, signal: controller.signal };
       if (body) requestInit.body = new TextDecoder().decode(body);
       const request = new Request(url, requestInit);
       await send(await options.handler(request), outgoing);

@@ -47,16 +47,25 @@ interface ActiveEditor {
  *   `'deferred'` shows Apply/Cancel buttons and applies on commit.
  *   `suppressColumnHighlighting` disables the edit highlight.
  *
- * The Community header comps already subscribe to the
- * `columnHeaderEditHighlightChanged` grid event and call
- * `isHighlightedColumn`/`isHighlightedGroup` (v36 has exactly those two
- * call sites for `colHeaderEditSvc`), so highlighting is pure state + one
- * event dispatch per open/close.
- *
  * @feature ColumnHeaderEdit
  */
 export class ColumnHeaderEditService extends BeanStub implements IColumnHeaderEditService, NamedBean {
   public readonly beanName = 'colHeaderEditSvc' as const;
+  public refreshEditedName(): void {
+    const editor = this.active;
+    if (editor) this.positionEditor(editor.eEditor, editor.target);
+  }
+
+  public getEditedPanelGroup(): AgProvidedColumnGroup | null {
+    return this.active && isProvidedColumnGroup(this.active.target) ? this.active.target : null;
+  }
+
+  public followPanelGroup(group: AgProvidedColumnGroup | null): void {
+    if (!this.active || !this.getEditedPanelGroup()) return;
+    if (!group) { this.closeEditor(true); return; }
+    this.active.target = group;
+    this.refreshEditedName();
+  }
 
   private active: ActiveEditor | null = null;
 
@@ -168,7 +177,7 @@ export class ColumnHeaderEditService extends BeanStub implements IColumnHeaderEd
     this.active = { target, eEditor, eInput, originalOverride, applyMode };
     eInput.focus();
     eInput.select();
-    this.dispatchHighlight();
+    this.beans.ctrlsSvc.getHeaderRowContainerCtrl()?.onEditHighlightChanged(target);
   }
 
   /** Whether this column's header is currently being edited (drives the Community header highlight). */
@@ -212,7 +221,7 @@ export class ColumnHeaderEditService extends BeanStub implements IColumnHeaderEd
       this.restoreOverride(active.target, active.originalOverride);
     }
     active.eEditor.remove();
-    this.dispatchHighlight();
+    this.beans.ctrlsSvc.getHeaderRowContainerCtrl()?.onEditHighlightChanged(active.target);
   }
 
   /** Apply the given name to the target header (empty string clears the override). */
@@ -323,18 +332,6 @@ export class ColumnHeaderEditService extends BeanStub implements IColumnHeaderEd
       if (cell.getAttribute('col-id') === wanted) return cell;
     }
     return null;
-  }
-
-  /** Tell the Community header comps to re-evaluate the edit highlight. */
-  private dispatchHighlight(): void {
-    const active = this.active;
-    const colId = active && isColumn(active.target) ? active.target.getColId() : null;
-    const groupId = active && isProvidedColumnGroup(active.target) ? active.target.groupId : null;
-    (this.beans as unknown as { eventSvc?: { dispatchEvent(event: object): void } }).eventSvc?.dispatchEvent({
-      type: 'columnHeaderEditHighlightChanged',
-      colId,
-      groupId,
-    });
   }
 
   // ------------------------------------------------------------------

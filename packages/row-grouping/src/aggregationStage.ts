@@ -1,3 +1,4 @@
+import type { BeanCollection, _ReactionSlot } from 'ag-grid-community';
 import {
   BeanStub,
   type NamedBean,
@@ -28,6 +29,10 @@ function isValueColumn(col: AgColumn): boolean {
  */
 export class AggregationStage extends BeanStub implements _IRowNodeAggregationStage, NamedBean {
   beanName = 'aggStage' as const;
+  public optionReactions!: _ReactionSlot;
+  public wireBeans(beans: BeanCollection): void {
+    this.optionReactions = beans.syncSvc.reactions.add({ refresh: this.refreshProps }, ['rows', 'rowModel']);
+  }
 
   readonly step = 'aggregate' as const;
   readonly refreshProps: (keyof GridOptions)[] | null = [
@@ -39,17 +44,17 @@ export class AggregationStage extends BeanStub implements _IRowNodeAggregationSt
     'grandTotalRow',
   ];
 
-  public execute(_changedPath: ChangedPath | undefined): void {
+  public execute(_changedPath: ChangedPath | undefined): boolean {
     const csrm = _getClientSideRowModel(this.beans);
     const rootNode = csrm?.rootNode;
-    if (!rootNode) return;
+    if (!rootNode) return false;
 
     const valueCols = (this.beans.colModel.getCols() ?? []).filter(isValueColumn);
     const pivotCols = this.beans.pivotResultCols?.pivotCols ?? null;
     const getGroupRowAgg = this.gos.get('getGroupRowAgg') as
       | ((params: { rowNode: RowNode }) => Record<string, unknown> | null | undefined)
       | undefined;
-    if (valueCols.length === 0 && !pivotCols?.length && !getGroupRowAgg) return;
+    if (valueCols.length === 0 && !pivotCols?.length && !getGroupRowAgg) return false;
 
     // grandTotalRow needs a root aggregate to display regardless of
     // alwaysAggregateAtRootLevel — there is nothing else it could show.
@@ -78,6 +83,7 @@ export class AggregationStage extends BeanStub implements _IRowNodeAggregationSt
       this.aggregateNode(node, valueCols, children);
       if (pivotCols?.length) this.aggregatePivotNode(node, pivotCols, children);
     });
+    return true;
   }
 
   /** Re-aggregates only the root node, leaving group aggregates untouched. */

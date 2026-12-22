@@ -15,8 +15,11 @@ function setup(columns = [column('a'), column('b')], gridOptions: Record<string,
   const { bean, destroy } = makeBeanHarness(PivotColsService, {
     gridOptions,
     beans: {
-      colModel: { getAllCols: () => columns },
-      eventSvc: { dispatchEvent: (event: unknown) => events.push(event) },
+      colModel: {
+        getAllCols: () => columns,
+        dispatchColumnChangedEvent: (type: string, cols: AgColumn[], source: string) =>
+          events.push({ type, columns: cols, source }),
+      },
     },
   });
   return { bean, destroy, columns, events };
@@ -70,6 +73,16 @@ describe('PivotColsService', () => {
     destroy();
   });
 
+  it('reorders complete pivot groups while preserving value order and non-pivot slots', () => {
+    const { bean, destroy } = setup();
+    const group = column('group');
+    const a = column('a', { pivotKeys: ['2025', 'Q1'] });
+    const b = column('b', { pivotKeys: ['2025', 'Q1'] });
+    const c = column('c', { pivotKeys: ['2026', 'Q1'] });
+    expect(bean.reRankByPivotGroupOrder([c, a, b], [group, b, a, c])).toEqual([group, c, b, a]);
+    destroy();
+  });
+
   it('ignores non-primary columns and supports strict ordering configuration', () => {
     const a = column('a');
     const generated = column('generated');
@@ -80,7 +93,7 @@ describe('PivotColsService', () => {
     expect(bean.columns).toEqual([]);
     expect(bean.isStrictColumnOrder()).toBe(true);
     expect(bean.hasInteractivePivotSort()).toBe(false);
-    expect(bean.reRankByPivotGroupOrder([], ['a'], {})).toEqual(['a']);
+    expect(bean.reRankByPivotGroupOrder([], [a])).toEqual([a]);
     bean.syncColState(a, null, { pivot: true } as ColumnState);
     expect(bean.columns).toEqual([a]);
     bean.syncColState(a, null, undefined);

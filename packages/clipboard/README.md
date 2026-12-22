@@ -9,10 +9,10 @@ data outside the grid.
 ## Install
 
 ```bash
-npm install "ag-grid-community@^36.3.0" @libregrid/clipboard
+npm install "ag-grid-community@^37.0.0" @libregrid/clipboard
 ```
 
-Requires `ag-grid-community >=36.1.0 <37` as a peer dependency.
+Requires `ag-grid-community >=37.0.0 <38` as a peer dependency.
 `@libregrid/cell-selection` and `@libregrid/menu` are installed
 automatically. Register them too for range-based copy and the context-menu
 copy/paste items.

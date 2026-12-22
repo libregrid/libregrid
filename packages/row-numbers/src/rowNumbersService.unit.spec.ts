@@ -173,39 +173,36 @@ describe('RowNumbersService (unit)', () => {
 
     // Disabling the resizer while the column exists → redraw.
     gos.set('rowNumbers', { enableRowResizer: false });
+    bean.applyOptions();
     expect(redrawRows).toHaveBeenCalledTimes(1);
     // Re-enabling → redraw again.
     gos.set('rowNumbers', { enableRowResizer: true });
+    bean.applyOptions();
     expect(redrawRows).toHaveBeenCalledTimes(2);
     // A custom row height deactivates the resizer even when enabled → redraw.
     gos.set('getRowHeight', () => 30);
+    bean.applyOptions();
     expect(redrawRows).toHaveBeenCalledTimes(3);
     // Clearing the height reactivates it → redraw.
     gos.set('getRowHeight', undefined);
+    bean.applyOptions();
     expect(redrawRows).toHaveBeenCalledTimes(4);
     // Unrelated option changes do not redraw.
     gos.set('rowNumbers', { enableRowResizer: true });
+    bean.applyOptions();
     expect(redrawRows).toHaveBeenCalledTimes(4);
     destroy();
   });
 
-  it('refreshes the colDef and the column model in one column update', () => {
-    const beans = colModelStub();
-    const colModel = beans.colModel as Record<string, ReturnType<typeof vi.fn>>;
-    const { gos, destroy } = makeBeanHarness(RowNumbersService, {
+  it('requests a column refresh from the sync service after an option change', () => {
+    const { bean, gos, destroy } = makeBeanHarness(RowNumbersService, {
       gridOptions: { rowNumbers: true },
-      beans: { ...beans, gridApi: { redrawRows: vi.fn() } },
+      beans: colModelStub(),
     });
+    const refresh = vi.spyOn(bean, 'refreshColDef');
     gos.set('rowNumbers', { width: 80 });
-    expect(colModel.beginColUpdate).toHaveBeenCalledTimes(1);
-    expect(colModel.refreshAll).toHaveBeenCalledWith('api');
-    expect(colModel.endColUpdate).toHaveBeenCalledTimes(1);
-    expect(colModel.beginColUpdate.mock.invocationCallOrder[0]).toBeLessThan(
-      colModel.refreshAll.mock.invocationCallOrder[0],
-    );
-    expect(colModel.refreshAll.mock.invocationCallOrder[0]).toBeLessThan(
-      colModel.endColUpdate.mock.invocationCallOrder[0],
-    );
+    expect(bean.applyColumnOptions('api')).toBe(true);
+    expect(refresh).toHaveBeenCalledWith('api');
     destroy();
   });
 

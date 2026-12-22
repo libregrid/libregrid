@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>LibreGrid · Compare grid assistants</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0 auto;
+        padding: 32px 5vw;
+        max-width: 1280px;
+        background: #f4f7f9;
+        color: #17283b;
+        font:
+          15px/1.45 system-ui,
+          sans-serif;
+      }
+      header,
+      form,
+      section,
+      nav {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      header {
+        justify-content: space-between;
+      }
+      small {
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #076953;
+        font-weight: 700;
+      }
+      h1 {
+        font-size: clamp(24px, 4vw, 34px);
+        letter-spacing: -0.035em;
+        margin: 3px 0 16px;
+      }
+      p {
+        color: #486075;
+        margin: 8px 0 14px;
+      }
+      input,
+      button {
+        border: 1px solid #bccbd5;
+        background: white;
+        color: inherit;
+        padding: 10px 15px;
+        font: inherit;
+        border-radius: 7px;
+      }
+      input {
+        flex: 1 1 340px;
+        min-width: 0;
+      }
+      button {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      button:hover {
+        border-color: #007760;
+      }
+      button:disabled {
+        cursor: default;
+        opacity: 0.55;
+      }
+      #run,
+      article button {
+        background: #006b57;
+        color: white;
+        border-color: #006b57;
+      }
+      nav {
+        margin: 12px 0 18px;
+      }
+      nav button {
+        font-size: 13px;
+        padding: 5px 10px;
+      }
+      section {
+        align-items: stretch;
+        margin-bottom: 16px;
+      }
+      article {
+        flex: 1 1 310px;
+        min-width: 0;
+        background: white;
+        border: 1px solid #d5e0e7;
+        border-radius: 10px;
+        padding: 16px;
+      }
+      pre {
+        white-space: pre-wrap;
+        max-height: 190px;
+        overflow: auto;
+        font-size: 13px;
+      }
+      summary {
+        cursor: pointer;
+        margin-bottom: 10px;
+        color: #146353;
+      }
+      .chips,
+      #clarification:not(:empty) {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 0 0 14px;
+      }
+      #clarification strong {
+        width: 100%;
+      }
+      .chips span {
+        display: inline-flex;
+        max-width: 100%;
+      }
+      .chips button {
+        background: #e8f6f1;
+        color: #095442;
+        border-color: #b0d7ca;
+        padding: 5px 9px;
+        font-size: 14px;
+        border-radius: 6px 0 0 6px;
+        overflow-wrap: anywhere;
+      }
+      .chips button + button {
+        border-radius: 0 6px 6px 0;
+        border-left: 0;
+      }
+      .chips button:hover {
+        background: #c8ecde;
+      }
+      dialog {
+        border: 1px solid #bccbd5;
+        border-radius: 12px;
+        color: inherit;
+        width: min(430px, 95vw);
+        padding: 22px;
+      }
+      dialog::backdrop {
+        background: #17283b66;
+      }
+      dialog label,
+      dialog p {
+        width: 100%;
+      }
+      dialog input,
+      dialog select,
+      dialog textarea {
+        display: block;
+        width: 100%;
+        margin-top: 10px;
+        font-size: 16px;
+        padding: 9px;
+      }
+      dialog textarea {
+        height: 220px;
+      }
+      dialog p:empty {
+        display: none;
+      }
+      dialog p {
+        color: #9c3615;
+      }
+      #grid {
+        height: 390px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <small>LibreGrid · Local demo</small>
+        <h1>Compare grid assistants</h1>
+      </div>
+      <a id="mode" href="/?advanced">Use advanced filters</a>
+      <button id="reset">Reset grid</button>
+    </header>
+    <form>
+      <input
+        aria-label="Grid command"
+        required
+        maxlength="4000"
+        value="Show European sales over $5,000, sorted highest first"
+      />
+      <button id="run">Preview</button><button id="compare" type="button">Compare both</button>
+      <button id="cancel" type="button" hidden>Cancel</button>
+    </form>
+    <nav aria-label="Example commands">
+      <button>Show me Asian sales over 5k biggest first</button>
+      <button>Region is Asia</button>
+      <button>Hide both region and category</button>
+      <button>Group by region and total sales</button><button>Hide the sales rep column</button>
+      <button>Sort sales from highest to lowest</button>
+      <button>Product contains "Router"</button>
+      <button>Closed date after 2026-08-05</button><button>Clear every filter</button>
+    </nav>
+    <p>
+      Preview tries Jev first, then Nemotron if needed. Compare both runs each independently. Uses
+      OpenRouter credits. Try synthetic commands only. Click a proposed change to edit it or × to
+      remove it. Only Apply changes the grid.
+    </p>
+    <div id="clarification" role="status"></div>
+    <section aria-live="polite">
+      <article id="jev">
+        <strong>Jev → Nemotron if needed</strong>
+        <p>Ready for a command.</p>
+      </article>
+      <article id="chat">
+        <strong>Nemotron 3.5 Super VL · Free chat</strong>
+        <p>Choose Compare both to request a second proposal.</p>
+      </article>
+    </section>
+    <div id="grid"></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

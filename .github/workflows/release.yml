@@ -6,6 +6,10 @@ on:
   # docs/design/release-versioning-plan.md (Option A).
   workflow_dispatch:
     inputs:
+      candidate:
+        description: 'Optional release candidate version (e.g. 2.0.0-rc.1). Leave blank for the standard release flow.'
+        type: string
+        default: ''
       dry_run:
         description: 'Validate the whole release path without publishing anything'
         type: boolean
@@ -53,13 +57,31 @@ jobs:
 
       - run: npm ci
 
+      # Generate an exact snapshot in the runner only. The stable version PR
+      # still needs the original changesets on main.
+      - name: Stage release candidate
+        if: ${{ inputs.candidate != '' }}
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+        run: npm run version:candidate -- "$CANDIDATE"
+
       # Dry run stops here, having exercised install, preflight, lint, test,
       # build and every budget gate — everything except the publish itself.
       - name: Validate release (dry run)
-        if: ${{ inputs.dry_run }}
+        if: ${{ inputs.dry_run || inputs.candidate != '' }}
         run: npm run release:dry
         env:
           ALLOW_NEW_PACKAGES: ${{ inputs.allow_new_packages }}
+
+      - name: Verify Angular consumers of the candidate
+        if: ${{ inputs.candidate != '' }}
+        run: npm run check:angular
+
+      - name: Publish candidate under the rc tag
+        if: ${{ !inputs.dry_run && inputs.candidate != '' }}
+        run: npx changeset publish --tag rc
+        env:
+          NPM_CONFIG_PROVENANCE: 'true'
 
       # v2.1.1+: detects published packages via the CLI's CHANGESETS_OUTPUT
       # file — action v1 parsed stdout for "New tag:" lines, which the
@@ -67,7 +89,7 @@ jobs:
       # output and its own release creation.
       - name: Create version PR or publish packages
         id: changesets
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && inputs.candidate == '' }}
         uses: changesets/action@v2.1.1
         with:
           # Must be a single command — the action does not run this through a
@@ -114,7 +136,12 @@ jobs:
             exit 0
           fi
           node tools/version/release-notes.mjs > release-notes.md
+          flags=()
+          if [[ "$VERSION" == *-rc.* ]]; then
+            flags+=(--prerelease)
+          fi
           gh release create "v$VERSION" \
+            "${flags[@]}" \
             --target "$(git rev-parse HEAD)" \
             --title "LibreGrid v$VERSION" \
             --notes-file release-notes.md

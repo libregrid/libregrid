@@ -6,29 +6,32 @@ import { resolve } from 'node:path';
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { DEMO_EXAMPLES } from '../../../docs/src/app/docs/demo-examples';
 
-const routes = [...new Set(DEMO_EXAMPLES.map((example) => example.route))];
-for (const route of routes) {
-  test(`${route}: every demo exposes the exact inventoried files`, async ({ page }) => {
+// Each demo gets its own page and timeout. Group editing alone has eight
+// viewers, and expanding one moves the tabs of every viewer below it.
+for (const example of DEMO_EXAMPLES) {
+  const { route, id } = example;
+  test(`${route}: ${id} exposes the exact inventoried files`, async ({ page }) => {
     await page.goto(`/${route}${route === 'ai-toolkit' ? '?mock=1' : ''}`);
-    for (const example of DEMO_EXAMPLES.filter((entry) => entry.route === route)) {
-      const viewer = page.locator(`[data-demo-id="${example.id}"]`);
-      await expect(viewer.locator('ag-grid-angular')).toBeVisible();
-      await viewer
-        .getByRole('button', { name: `Show code: ${example.title}`, exact: true })
-        .click();
-      await expect(viewer.locator('ag-grid-angular')).toBeHidden();
-      for (const variant of example.variants) {
-        await viewer.getByLabel('Framework', { exact: true }).selectOption(variant.framework);
-        const code = viewer.locator('lgr-docs-code-example:visible');
-        await expect(code.getByRole('tab', { selected: true })).toHaveText(variant.initialFile);
-        for (const file of variant.files) {
-          await code.getByRole('tab', { name: file, exact: true }).click();
-          const source = readFileSync(
-            resolve('apps/docs/examples', variant.directory, file),
-            'utf8',
-          );
-          await expect.poll(() => code.locator('pre code').textContent()).toBe(source);
-        }
+    const notice = page.locator('#klaro-cookie-notice');
+    await notice.getByRole('button', { name: 'Reject analytics' }).click();
+    await expect(notice).toBeHidden();
+    const viewer = page.locator(`[data-demo-id="${example.id}"]`);
+    await expect(viewer.locator('ag-grid-angular')).toBeVisible();
+    await viewer
+      .getByRole('button', { name: `Show code: ${example.title}`, exact: true })
+      .click();
+    await expect(viewer.locator('ag-grid-angular')).toBeHidden();
+    for (const variant of example.variants) {
+      await viewer.getByLabel('Framework', { exact: true }).selectOption(variant.framework);
+      const code = viewer.locator('lgr-docs-code-example:visible');
+      await expect(code.getByRole('tab', { selected: true })).toHaveText(variant.initialFile);
+      for (const file of variant.files) {
+        await code.getByRole('tab', { name: file, exact: true }).click();
+        const source = readFileSync(
+          resolve('apps/docs/examples', variant.directory, file),
+          'utf8',
+        );
+        await expect.poll(() => code.locator('pre code').textContent()).toBe(source);
       }
     }
   });

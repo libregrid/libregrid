@@ -327,8 +327,8 @@ chartSelectedRange() {
     cellRendererParams: { sparklineOptions: { type: 'line' } },
   },
 ];` },
-  '@libregrid/excel-export': { language: 'TypeScript', filename: 'orders-grid.component.ts', description: "Write the grid's rows to a named Excel workbook.", code: `exportQuarter() {
-  this.api.exportDataAsExcel({ fileName: 'q3-orders.xlsx' });
+  '@libregrid/excel-export': { language: 'TypeScript', filename: 'orders-grid.component.ts', description: "Write the grid's rows to a named Excel workbook.", code: `async exportQuarter() {
+  await this.api.exportDataAsExcel({ fileName: 'q3-orders.xlsx' });
   // or exportMultipleSheetsAsExcel(...) for multi-tab workbooks
 }` },
   '@libregrid/notes': { language: 'TypeScript', filename: 'orders-grid.component.ts', description: 'Store cell notes in your own system through the notes data source.', code: `// Every read and write goes through your data source; the grid stores nothing itself.
@@ -351,7 +351,7 @@ gridOptions = {
 registerToolbarItem('exportQuarter', ({ api }) => {
   const gui = document.createElement('button');
   gui.textContent = 'Export quarter';
-  gui.addEventListener('click', () => api.exportDataAsExcel());
+  gui.addEventListener('click', () => api.exportDataAsExcel().catch(console.error));
   return { gui };
 });` },
   '@libregrid/angular': { language: 'TypeScript', filename: 'orders-grid.component.ts', description: 'Bind grid state to signals inside a feature component.', code: `import { createGridApiSignals, defineGridOptions } from '@libregrid/angular';

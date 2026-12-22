@@ -1,4 +1,6 @@
+import type { BeanCollection, _ReactionSlot } from 'ag-grid-community';
 import {
+  _STAGE_GROUP,
   BeanStub,
   RowNode as RowNodeClass,
   ROOT_NODE_ID,
@@ -6,15 +8,18 @@ import {
   type GridOptions,
   type _IRowNodeGroupStage,
   type NamedBean,
-  type RefreshModelParams,
+  type _RefreshModelParams as RefreshModelParams,
   _getClientSideRowModel,
-  _forEachChangedGroupDepthFirst,
   _addGridCommonParams,
 } from 'ag-grid-community';
 import type { InitialGroupOrderComparator, IsGroupOpenByDefault, RowNode } from 'ag-grid-community';
 
 export class GroupStage extends BeanStub implements _IRowNodeGroupStage, NamedBean {
   beanName = 'groupStage' as const;
+  public optionReactions!: _ReactionSlot;
+  public wireBeans(beans: BeanCollection): void {
+    this.optionReactions = beans.syncSvc.reactions.add({ refresh: this.refreshProps }, ['rows', 'rowModel']);
+  }
 
   readonly step = 'group' as const;
   readonly refreshProps: (keyof GridOptions)[] | null = [
@@ -57,44 +62,36 @@ export class GroupStage extends BeanStub implements _IRowNodeGroupStage, NamedBe
     } });
   }
 
-  public execute(params: RefreshModelParams): boolean | undefined {
-    const csrm = _getClientSideRowModel(this.beans);
-    const rootNode = csrm?.rootNode;
-    if (!rootNode) return;
+  public active = false;
+  private regroup = true;
 
+  public prepare(): boolean {
+    const active = this.treeData || !!this.beans.rowGroupColsSvc?.columns.length;
+    const changed = active !== this.active;
+    this.active = active;
+    this.regroup = false;
+    if (!active) this.clearNonLeafs();
+    return changed;
+  }
+
+  public isRegroupOwed(): boolean { return this.regroup; }
+  public onShowRowGroupColsSetChanged(): void { this.regroup = true; }
+  public applyOptions(): boolean { this.regroup = true; return this.treeData; }
+
+  public execute(rootNode: RowNode, params: Readonly<RefreshModelParams>): 'regrouped' {
     // Group nodes are rebuilt after data changes. Preserve their expansion by
     // deterministic ID; newly introduced groups still use the configured default.
     const previousExpansion = params.rowDataUpdated
-      ? new Map([...this.nonLeafsById].map(([id, node]) => [id, !!node.expanded]))
+      ? this.savedExpansion ?? new Map([...this.nonLeafsById].map(([id, node]) => [id, !!node.expanded]))
       : undefined;
+    delete this.savedExpansion;
     this.nonLeafsById = new Map();
     if (this.treeData) {
       this.createTreeDataTree(rootNode, previousExpansion);
-      csrm.hierarchical = true;
-      return true;
+    } else {
+      this.createGroupTree(rootNode, this.beans.rowGroupColsSvc?.columns ?? [], previousExpansion);
     }
-    const svcCols = this.beans.rowGroupColsSvc?.columns ?? [];
-    const rowGroupCols =
-      svcCols.length > 0
-        ? svcCols
-        : (this.beans.colModel.getCols() ?? []).filter(
-            (c) =>
-              c.rowGroupActive ||
-              (c.getColDef() as Record<string, unknown>).rowGroup === true,
-          );
-    if (rowGroupCols.length === 0) {
-      csrm.hierarchical = false;
-      rootNode.childrenAfterGroup = rootNode.allLeafChildren;
-      rootNode.allChildrenCount = rootNode.allLeafChildren?.length ?? 0;
-      _forEachChangedGroupDepthFirst(rootNode, false, params.changedPath, () => {});
-      return;
-    }
-
-    this.createGroupTree(rootNode, rowGroupCols, previousExpansion);
-    // CSRM leaves this flag to the group stage: downstream stages and the
-    // changed-node traversal branch on it (clientSideRowModel.hierarchical).
-    csrm.hierarchical = true;
-    return true;
+    return 'regrouped';
   }
 
   public getNestedDataGetter() {
@@ -129,12 +126,15 @@ export class GroupStage extends BeanStub implements _IRowNodeGroupStage, NamedBe
     return node._groupData ?? null;
   }
 
-  public clearNonLeafs(): void {}
-
-  public invalidateGroupCols(): void {
-    const csrm = _getClientSideRowModel(this.beans);
-    if (csrm) csrm.refreshModel({ step: 'group' });
+  private savedExpansion?: Map<string, boolean>;
+  public clearNonLeafs(): void {
+    if (this.nonLeafsById.size) {
+      this.savedExpansion = new Map([...this.nonLeafsById].map(([id, node]) => [id, !!node.expanded]));
+    }
+    this.nonLeafsById.clear();
   }
+
+  public invalidateGroupCols(): void { this.regroup = true; }
 
   /**
    * `isGroupOpenByDefault`, when provided, takes priority over
@@ -260,12 +260,6 @@ export class GroupStage extends BeanStub implements _IRowNodeGroupStage, NamedBe
         );
       }
 
-      for (let i = 0; i < groupNodes.length; i++) {
-        groupNodes[i]!.firstChild = i === 0;
-        groupNodes[i]!.lastChild = i === groupNodes.length - 1;
-        groupNodes[i]!.childIndex = i;
-      }
-
       return groupNodes;
     };
 
@@ -306,18 +300,11 @@ export class GroupStage extends BeanStub implements _IRowNodeGroupStage, NamedBe
       node.leafGroup = node.group && !children.some((child) => (child.childrenAfterGroup?.length ?? 0) > 0);
       node.allChildrenCount = children.reduce((sum, child) => sum + finish(child, node, level + 1), 0);
       if (!node.group) node.allChildrenCount = 1;
-      node.firstChild = false;
-      node.lastChild = false;
       if (node.group) {
         node.expanded = previousExpansion?.get(node.id ?? '') ?? this.isTreeNodeExpandedByDefault(node);
         if (node.id) this.nonLeafsById.set(node.id, node);
       }
       this.beans.masterDetailSvc?.setMaster(node, node.master !== true, false);
-      for (let index = 0; index < children.length; index += 1) {
-        children[index]!.firstChild = index === 0;
-        children[index]!.lastChild = index === children.length - 1;
-        children[index]!.childIndex = index;
-      }
       return node.allChildrenCount;
     };
     rootNode.childrenAfterGroup = roots;
@@ -491,7 +478,7 @@ export class GroupStage extends BeanStub implements _IRowNodeGroupStage, NamedBe
     }
     node.parent = target;
     target.expanded = true;
-    _getClientSideRowModel(this.beans)?.refreshModel({ step: 'group', rowDataUpdated: true });
+    _getClientSideRowModel(this.beans)?.refreshModel({ step: _STAGE_GROUP, rowDataUpdated: true });
   }
 
   private writeField(data: Record<string, unknown>, field: string, value: unknown): void {

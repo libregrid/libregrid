@@ -61,10 +61,10 @@ describe('GroupSortStage', () => {
     expect(postSortRows).toHaveBeenCalledWith(expect.objectContaining({ nodes: [] }));
   });
 
-  it('carries childrenAfterAggFilter through unchanged and stamps position flags', () => {
-    const first = makeChild({ firstChild: true, lastChild: false, childIndex: 0 });
+  it('carries childrenAfterAggFilter through unchanged and synchronises the sibling', () => {
+    const first = makeChild();
     const second = makeChild();
-    const rootNode = makeChild({ childrenAfterAggFilter: [first, second] });
+    const rootNode = makeChild({ childrenAfterAggFilter: [first, second], sibling: makeChild() });
     const postSortRows = vi.fn();
     const { bean } = harness({ rootNode, sortOptions: [], gridOptions: { postSortRows } });
 
@@ -72,14 +72,7 @@ describe('GroupSortStage', () => {
 
     expect(rootNode.childrenAfterSort).toEqual([first, second]);
     expect(rootNode.childrenAfterSort).not.toBe(rootNode.childrenAfterAggFilter);
-    // `first` already had correct flags -> no dispatch; `second` had none -> all three fire.
-    expect(first.dispatchRowEvent).not.toHaveBeenCalled();
-    expect(second.dispatchRowEvent).toHaveBeenCalledWith('firstChildChanged');
-    expect(second.dispatchRowEvent).toHaveBeenCalledWith('lastChildChanged');
-    expect(second.dispatchRowEvent).toHaveBeenCalledWith('childIndexChanged');
-    expect(second.firstChild).toBe(false);
-    expect(second.lastChild).toBe(true);
-    expect(second.childIndex).toBe(1);
+    expect(rootNode.sibling!.childrenAfterSort).toBe(rootNode.childrenAfterSort);
     expect(postSortRows).toHaveBeenCalledWith(
       expect.objectContaining({ nodes: [first, second] }),
     );

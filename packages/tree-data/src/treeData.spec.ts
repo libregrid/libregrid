@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi } from 'vitest';
-import type { RowNode } from 'ag-grid-community';
+import { _STAGE_GROUP, type RowNode } from 'ag-grid-community';
 import { makeBeanHarness } from '@libregrid/core/testing';
 import { GroupStage } from '@libregrid/row-grouping';
 import { TreeDataService } from './treeDataService';
@@ -10,7 +10,8 @@ const execute = (leaves: RowNode[], options: Record<string, unknown>) => {
   const root = { id: 'root', allLeafChildren: leaves, childrenAfterGroup: [] } as unknown as RowNode;
   const csrm = { getType: () => 'clientSide', rootNode: root, hierarchical: false, refreshModel: vi.fn() };
   const { bean } = makeBeanHarness(GroupStage, { gridOptions: { treeData: true, groupDefaultExpanded: -1, ...options }, beans: { rowModel: csrm, colModel: { getCols: () => [] } } });
-  bean.execute({} as never);
+  bean.prepare();
+  bean.execute(root, {} as never);
   return root;
 };
 
@@ -38,13 +39,13 @@ describe('Tree Data shared GroupStage', () => {
 
   it('reparents through the original path data and rejects descendant cycles', () => {
     const refreshModel = vi.fn();
-    const { bean } = makeBeanHarness(TreeDataService, { gridOptions: { getDataPath: (data: { path: string[] }) => data.path }, beans: { rowModel: { refreshModel } } });
+    const { bean } = makeBeanHarness(TreeDataService, { gridOptions: { getDataPath: (data: { path: string[] }) => data.path }, beans: { rowModel: { getType: () => 'clientSide', refreshModel } } });
     const parent = node('parent', { path: ['Parent'] });
     const child = node('child', { path: ['Old', 'Child'] });
     child.parent = node('old', { path: ['Old'] });
     expect(bean.reparent(child, parent)).toBe(true);
     expect(child.data).toEqual({ path: ['Parent', 'Child'] });
-    expect(refreshModel).toHaveBeenCalled();
+    expect(refreshModel).toHaveBeenCalledWith({ step: _STAGE_GROUP, rowDataUpdated: true });
     expect(bean.reparent(parent, child)).toBe(false);
   });
 });

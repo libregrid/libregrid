@@ -47,6 +47,42 @@ function displayedKeys(api: GridApi): (string | undefined)[] {
   return out;
 }
 
+describe('Community 37 grouping lifecycle', () => {
+  it('switches between flat and grouped rows without reloading the data', () => {
+    const { api, el } = bootGrid({ columnDefs: [{ field: 'country' }], rowData: ROW_DATA });
+    try {
+      expect(api.getDisplayedRowCount()).toBe(3);
+      api.setRowGroupColumns(['country']);
+      expect(displayedKeys(api)).toEqual(['US', 'UK']);
+      const oldGroupId = api.getDisplayedRowAtIndex(0)!.id!;
+      api.setRowGroupColumns([]);
+      expect(api.getRowNode(oldGroupId)).toBeUndefined();
+      expect(api.getDisplayedRowCount()).toBe(3);
+      expect(api.getDisplayedRowAtIndex(0)?.data).toBe(ROW_DATA[0]);
+    } finally {
+      api.destroy();
+      el.remove();
+    }
+  });
+
+  it('applies a new expansion default through the option reaction', () => {
+    const { api, el } = bootGrid({
+      columnDefs: [{ field: 'country', rowGroup: true }],
+      rowData: ROW_DATA,
+    });
+    try {
+      expect(api.getDisplayedRowCount()).toBe(2);
+      api.setGridOption('groupDefaultExpanded', -1);
+      expect(api.getDisplayedRowCount()).toBe(5);
+      api.setGridOption('groupDefaultExpanded', 0);
+      expect(api.getDisplayedRowCount()).toBe(2);
+    } finally {
+      api.destroy();
+      el.remove();
+    }
+  });
+});
+
 describe('GroupSortStage (PR 2.4)', () => {
   it('sorts groups at each level independently by a value column', async () => {
     const { api, el } = bootGrid({

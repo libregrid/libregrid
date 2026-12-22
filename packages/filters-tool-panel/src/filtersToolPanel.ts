@@ -116,6 +116,10 @@ export class FiltersToolPanel implements IFiltersToolPanel, INewFiltersToolPanel
     this.gui.replaceChildren();
   }
 
+  public onDataTypesInferred(): void {
+    this.render();
+  }
+
   public refresh(params: IToolPanelParams): boolean {
     this.params = { ...this.params, ...params } as PanelParams;
     for (const filter of this.filterInstances.values()) filter.destroy?.();

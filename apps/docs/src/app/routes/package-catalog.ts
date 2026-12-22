@@ -39,7 +39,9 @@ import { DOCS_FEATURES, DOCS_SECTIONS } from '../docs/feature-catalog';
   template: `
     <div class="lgr-page">
       <p class="lgr-eyebrow">Product and implementation map</p>
-      <h1>Choose the value your customers need</h1>
+      <h1>Choose a LibreGrid package</h1>
+      <p>Use matching LibreGrid 2.x packages with AG Grid Community 37.
+        <a routerLink="/getting-started" fragment="upgrading">Check upgrade requirements</a></p>
       <p>Each row connects a customer-facing outcome to its package and shows whether its implementation lives entirely in the browser or crosses into your systems.</p>
       @for (section of sections; track section.id) {
         @if (featuresFor(section.id).length) {

@@ -1,4 +1,4 @@
-import { BeanStub, _dispatchColumnChangedEvent, type NamedBean } from 'ag-grid-community';
+import { BeanStub, type NamedBean } from 'ag-grid-community';
 import type {
   AgColumn,
   ColKey,
@@ -16,6 +16,7 @@ function wantsPivot(col: AgColumn, colIsNew: boolean): boolean {
 /** Tracks the primary columns that define the pivot axis. */
 export class PivotColsService extends BeanStub implements IPivotColsService, NamedBean {
   public beanName = 'pivotColsSvc' as const;
+  public cleared: IPivotColsService['cleared'] = null;
   public columns: AgColumn[] = [];
   private pending: Set<AgColumn> | null = null;
   private staged: AgColumn[] | null = null;
@@ -90,12 +91,29 @@ export class PivotColsService extends BeanStub implements IPivotColsService, Nam
   public flushReindex(): void { this.columns.forEach((column, index) => { column.pivotActiveIndex = index; }); }
   public isStrictColumnOrder(): boolean { return this.gos.get('pivotPanelSuppressSort') === true; }
   public hasInteractivePivotSort(): boolean { return this.columns.some((column) => column.pivotSort != null); }
-  public reRankByPivotGroupOrder(_defs: AgColumn[], stickyOrder: string[]): string[] { return stickyOrder; }
+  public reRankByPivotGroupOrder(defs: AgColumn[], stickyOrder: AgColumn[]): AgColumn[] {
+    // Sort only pivot slots. Stable sorting preserves the user's value-column
+    // order within each group, even when the generated columns were rebuilt.
+    const ranks = new Map<string, number>();
+    const groups = new Map<string, number>();
+    for (const column of defs) {
+      const keys = column.getColDef().pivotKeys;
+      if (!keys) continue;
+      const group = JSON.stringify(keys);
+      if (!groups.has(group)) groups.set(group, groups.size);
+      ranks.set(column.getColId(), groups.get(group)!);
+    }
+    if (groups.size < 2) return stickyOrder;
+    const ranked = stickyOrder.filter(col => ranks.has(col.getColId()));
+    ranked.sort((a, b) => ranks.get(a.getColId())! - ranks.get(b.getColId())!);
+    let index = 0;
+    return stickyOrder.map(col => ranks.has(col.getColId()) ? ranked[index++]! : col);
+  }
 
   public dispatchColChange(source: ColumnEventType): void {
     const changed = this.pending ? [...this.pending] : null;
     this.pending = null;
-    if (changed?.length) _dispatchColumnChangedEvent(this.beans.eventSvc, 'columnPivotChanged', changed, source);
+    if (changed?.length) this.beans.colModel.dispatchColumnChangedEvent('columnPivotChanged', changed, source);
   }
 
   private resolve(key: ColKey | null | undefined): AgColumn | undefined {

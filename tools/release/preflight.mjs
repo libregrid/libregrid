@@ -170,7 +170,7 @@ if (unknown.length) {
 
 // Trusted-publisher coverage, asked over the same OIDC exchange the npm CLI
 // uses. Only answerable inside Actions with id-token: write.
-const trust = await trustedPublisherReport(packages);
+const trust = skipAuth ? null : await trustedPublisherReport(packages);
 const trusted = new Set((trust ?? []).filter((t) => t.trusted).map((t) => t.name));
 if (trust) {
   console.log(
@@ -181,17 +181,17 @@ if (trust) {
   if (missing.length && missing.length <= 8) {
     console.log(`   without a trusted publisher: ${missing.join(', ')}`);
   }
-} else if (!identity) {
+} else if (!skipAuth && !identity) {
   console.log('   trusted publishers: not probed (no Actions OIDC token available)');
 }
-console.log(`   token credential: ${identity ? `authenticated as ${identity}` : 'none'}`);
+if (!skipAuth) console.log(`   token credential: ${identity ? `authenticated as ${identity}` : 'none'}`);
 
 // Authorization: every package that still has to publish needs either a
 // trusted publisher or a working token. A tokenless setup is not a failure —
 // publishing over OIDC is the intended end state — and a dead token is not a
 // failure either, so long as nothing depends on it.
 const unauthorized = willPublish.filter((s) => !trusted.has(s.name));
-if (willPublish.length && !identity && unauthorized.length) {
+if (!skipAuth && willPublish.length && !identity && unauthorized.length) {
   problems.push(
     `${unauthorized.length} package(s) have neither a trusted publisher nor a working token: ` +
       `${unauthorized.map((s) => s.name).join(', ')}.\n` +
@@ -231,4 +231,6 @@ if (problems.length) {
   console.error('');
   process.exit(1);
 }
-console.log('\n✅ Release preflight passed.\n');
+console.log(skipAuth
+  ? '\n✅ Registry check passed. Publish authorization was not checked.\n'
+  : '\n✅ Release preflight passed.\n');

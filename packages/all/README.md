@@ -9,11 +9,11 @@ a smaller dependency graph and make application dependencies more explicit.
 ## Install
 
 ```bash
-npm install "ag-grid-community@^36.3.0" "ag-charts-community@^14.1.0" @libregrid/all
+npm install "ag-grid-community@^37.0.0" "ag-charts-community@^15.0.0" @libregrid/all
 ```
 
-This package declares Angular core, common, CDK, and Material (`>=20`) as peers
-as well as AG Grid (`>=36.1.0 <37`) and AG Charts (`>=14.1.0 <15`). In an Angular
+This package declares Angular core, common, CDK, and Material (21 or 22) as peers
+as well as AG Grid (`>=37.0.0 <38`) and AG Charts (`>=15.0.0 <16`). In an Angular
 project, keep the Angular packages aligned with that application's version. In
 a plain TypeScript project, individual feature packages avoid these Angular
 dependencies and are usually a better fit.

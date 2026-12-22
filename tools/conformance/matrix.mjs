@@ -5,7 +5,7 @@
  * Runs framework-neutral tests against each supported `ag-grid-community` version.
  * Angular-decorated Material tests run through `material:test`, which initializes
  * Angular's compiler and TestBed before loading their specs.
- * Start: 36.1.0. Add versions to the SUPPORTED array as they are validated.
+ * Run once per installed version. An unrecognised version fails the check.
  *
  * Usage:  node tools/conformance/matrix.mjs
  * Exit:   0 = all versions pass, 1 = one or more fail
@@ -18,8 +18,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 // ag-grid-community versions we explicitly support.
-// 36.1.0, 36.2.0 and 36.3.0 are verified. Add after conformance CI passes a new minor.
-const SUPPORTED = ['36.1.0', '36.2.0', '36.3.0'];
+const SUPPORTED = ['37.0.0'];
 
 /** Read the currently installed version from node_modules. */
 function installedVersion() {
@@ -31,44 +30,19 @@ function announce(msg) {
   console.log(`\n━━━ ${msg}`);
 }
 
-let failures = 0;
-
-for (const target of SUPPORTED) {
-  const installed = installedVersion();
-
-  if (installed !== target) {
-    console.log(`\n⚠️  Skipping ag-grid-community@${target} — installed is ${installed}.`);
-    console.log(`   Install with: npm install --save-dev ag-grid-community@${target}`);
-    continue;
-  }
-
-  announce(`ag-grid-community@${target} (matches installed)`);
-
-  try {
-    execSync(
-      'npx vitest run packages/core packages/menu packages/side-bar packages/row-grouping packages/columns-tool-panel tools --reporter verbose',
-      {
-        cwd: root,
-        stdio: 'inherit',
-        timeout: 120_000,
-        env: { ...process.env, AG_GRID_VERSION: target },
-      },
-    );
-    execSync('NX_DAEMON=false npx nx run material:test', {
-      cwd: root,
-      stdio: 'inherit',
-      timeout: 120_000,
-      env: { ...process.env, AG_GRID_VERSION: target },
-    });
-    console.log(`   ✅  All tests pass against ${target}`);
-  } catch {
-    console.error(`   ❌  Tests FAILED against ${target}`);
-    failures++;
-  }
-}
-
-if (failures > 0) {
-  console.error(`\n❌ Conformance matrix: ${failures} version(s) failed.`);
+const target = installedVersion();
+if (!SUPPORTED.includes(target)) {
+  console.error('No conformance target for ag-grid-community@' + target);
   process.exit(1);
 }
-console.log('\n✅ Conformance matrix: all supported versions pass.');
+
+announce('Testing ag-grid-community@' + target);
+const options = {
+  cwd: root,
+  stdio: 'inherit',
+  timeout: 180_000,
+  env: { ...process.env, NX_DAEMON: 'false', AG_GRID_VERSION: target },
+};
+execSync('npx vitest run packages tools --maxWorkers=6', options);
+execSync('npx nx run material:test', options);
+announce('Conformance passed for ag-grid-community@' + target);

@@ -9,10 +9,10 @@ server.
 ## Install
 
 ```bash
-npm install "ag-grid-community@^36.3.0" @libregrid/excel-export
+npm install "ag-grid-community@^37.0.0" @libregrid/excel-export
 ```
 
-Requires `ag-grid-community >=36.1.0 <37` as a peer dependency.
+Requires `ag-grid-community >=37.0.0 <38` as a peer dependency.
 
 ## Usage
 
@@ -34,12 +34,20 @@ const api = createGrid(document.querySelector<HTMLElement>('#grid')!, {
   rowData: [{ name: 'Widget', value: 42 }],
 });
 
-document.querySelector('#export')!.addEventListener('click', () => {
-  api.exportDataAsExcel({ fileName: 'sales.xlsx', sheetName: 'Sales' });
+document.querySelector('#export')!.addEventListener('click', async () => {
+  try {
+    await api.exportDataAsExcel({ fileName: 'sales.xlsx', sheetName: 'Sales' });
+  } catch (error) {
+    console.error('Excel export failed', error);
+  }
 });
 ```
 
 ## API
+
+Both download methods return `Promise<void>`. Handle rejections and check
+the `success` flag on the grid’s `exportEnd` event before reporting success.
+The methods that return worksheet data or a Blob remain synchronous.
 
 | Method                                | Purpose                                                 |
 | ------------------------------------- | ------------------------------------------------------- |

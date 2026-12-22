@@ -13,3 +13,4 @@ export type { IColChooserFactoryShape, IStatusBarSvcShape, ISsrmStoreFactoryShap
 export { changeRowGroupsFromUi, getLockedGroupCount, isRowGroupColumnLocked } from './rowGroupUi';
 export type { RowGroupUiApi } from './rowGroupUi';
 export { VERSION } from './version';
+export { STAGE_PIVOT, STAGE_AGGREGATE, STAGE_MAP } from './refreshStages';

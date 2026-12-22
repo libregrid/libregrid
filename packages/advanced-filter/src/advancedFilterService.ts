@@ -1,3 +1,4 @@
+import type { BeanCollection, IServerSideRowModel, _ReactionSlot } from 'ag-grid-community';
 import { BeanStub, type AdvancedFilterModel, type FilterChangedEventSourceType, type IAdvancedFilterCtrl, type IAdvancedFilterService, type IPinnedSectionCompHost, type NamedBean, type RowNode } from 'ag-grid-community';
 import { evaluateAdvancedFilterModel, parseAdvancedFilterExpression, serialiseAdvancedFilterModel, type ColumnKind, type ExpressionColumn } from './expression';
 import type { AdvancedFilterExpressionService } from './advancedFilterExpressionService';
@@ -14,13 +15,24 @@ type DeferredModel = { model: AdvancedFilterModel | null; source: FilterChangedE
  */
 export class AdvancedFilterService extends BeanStub implements IAdvancedFilterService, NamedBean {
   public beanName = 'advancedFilter' as const;
+  public optionReactions!: _ReactionSlot;
+  public wireBeans(beans: BeanCollection): void {
+    this.optionReactions = beans.syncSvc.reactions.add({ refresh: ['enableAdvancedFilter'] });
+  }
+
   private model: AdvancedFilterModel | null = null;
   private valid = true;
   private deferred: DeferredModel | undefined;
   private readonly ctrl: AdvancedFilterController;
 
   public constructor() { super(); this.ctrl = new AdvancedFilterController(this); }
-  public postConstruct(): void { this.addManagedEventListeners({ dataTypesInferred: () => this.applyDeferredModel() }); }
+  public onDataTypesInferred(): void { this.applyDeferredModel(); this.updateValidity(); }
+  public applyOptions(): void {
+    if (!this.isEnabled()) { this.deferred = undefined; this.ctrl.destroy(); }
+    if (this.beans.rowModel.getType() === 'serverSide') {
+      (this.beans.rowModel as IServerSideRowModel).onAdvancedFilterEnabledChanged();
+    }
+  }
   public override destroy(): void { this.ctrl.destroy(); super.destroy(); }
   public isEnabled(): boolean { return this.gos.get('enableAdvancedFilter') === true; }
   public isFilterPresent(): boolean { return this.model !== null; }
@@ -142,6 +154,12 @@ class AdvancedFilterController implements IAdvancedFilterCtrl {
     };
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(attachHeader);
     else queueMicrotask(attachHeader);
+  }
+  public onHeaderRowsChanged(): void {
+    if (this.spacer && this.header) {
+      const root = this.header.parentElement;
+      if (root) this.header.style.top = (this.spacer.getBoundingClientRect().top - root.getBoundingClientRect().top) + 'px';
+    }
   }
   public focusHeaderComp(): boolean { const input = this.header?.querySelector<HTMLInputElement>('input'); input?.focus(); return !!input; }
   public getHeaderHeight(): number { return 42; }

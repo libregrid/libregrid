@@ -9,10 +9,10 @@ calculated columns through the column menu.
 ## Install
 
 ```bash
-npm install "ag-grid-community@^36.3.0" @libregrid/calculated-columns
+npm install "ag-grid-community@^37.0.0" @libregrid/calculated-columns
 ```
 
-Requires `ag-grid-community >=36.1.0 <37` as a peer dependency.
+Requires `ag-grid-community >=37.0.0 <38` as a peer dependency.
 
 ## Usage
 
@@ -72,6 +72,11 @@ and aggregated when the corresponding modules are registered.
 
 - Dialog-created columns persist through Grid State (`api.getState()` /
   `initialState`) via the Community user-column layer.
+- AG Grid 37 saves calculated and duplicate columns in `userColumns`.
+  Register this module when restoring either kind. A duplicate references
+  its source by `sourceColId` and keeps its own column state. It displays
+  `#REF!` if the source is missing and recovers when the source returns.
+  Older calculated entries without a `type` still load.
 - `calculatedColumns: false` (or unset) leaves declared calculated columns
   blank and hides the menu entries.
 

@@ -1,5 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
+  "angularCompilerOptions": { "compilationMode": "partial", "strictTemplates": true },
   "compilerOptions": {
     "outDir": "./dist",
     "rootDir": "./src",

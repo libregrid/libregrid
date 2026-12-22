@@ -99,6 +99,12 @@ export class SideBarComponent extends Component implements ISideBar {
     this.refreshRenderer();
   }
 
+  public getSideBarPosition(): 'left' | 'right' { return this.position; }
+  public isDrawnOnLeft(): boolean { return this.position === 'left'; }
+  public hasToolPanel(key: string): boolean {
+    return this.sideBarSvc.getToolPanelDefs().some((panel) => panel.id === key);
+  }
+
   public isToolPanelShowing(): boolean {
     return this.openedPanelId !== null;
   }

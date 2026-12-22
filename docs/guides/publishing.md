@@ -21,6 +21,43 @@ secret is used, and none should be configured — see
 trusted publishing cannot do (creating new package names), covered in
 [Adding a new package](#adding-a-new-package) below.
 
+## Local compatibility checks
+
+After building the packages, run `npm run check:angular`. It installs the
+local tarballs into isolated Angular 21 and 22 projects and compiles both
+with strict template checking. CI runs this check on each build.
+
+After staging versions, `node tools/release/preflight.mjs --no-auth` checks
+registry metadata without verifying publish authorization. The release
+workflow performs the full authorization check.
+
+## LibreGrid 2 release candidates
+
+The 1.4.x line receives critical fixes only. Base those fixes on
+`maintenance/1.4.x`, which starts at the published `v1.4.0` commit. Keep AG Grid
+36 on that branch. The Release workflow runs only on `main`.
+
+1. Merge the migration and its changesets to `main`. Leave the changesets in
+   place until the stable version PR. Run **Release** with **candidate** set
+   to `2.0.0-rc.1` and **dry_run** checked. The runner computes a snapshot,
+   checks the expected version and exact internal dependencies, runs the
+   release checks and builds both Angular consumers.
+2. After the dry run succeeds, use the same inputs on the same commit with
+   **dry_run** unchecked to publish the candidate under npm’s `rc` tag.
+   GitHub marks the release as a prerelease. The stable `latest` tag stays
+   on 1.4.x. A snapshot consumes the changesets only in the runner’s checkout.
+3. Test the published packages together. Use `2.0.0-rc.2` for a revised build.
+   Retry a partial publish with the same candidate and commit.
+4. Once the candidate passes testing, leave **candidate** empty and follow the
+   standard release flow below. This creates a separate stable `2.0.0` version.
+   Target 2.1.0 for the next backward-compatible feature release.
+
+To try the first candidate after it is published, run
+
+```bash
+npm install ag-grid-community@37.0.0 ag-grid-angular@37.0.0 @libregrid/angular@2.0.0-rc.1 @libregrid/row-grouping@2.0.0-rc.1
+```
+
 ## Standard release flow (existing packages)
 
 1. Open **GitHub → Actions → Release → Run workflow** and select `main`

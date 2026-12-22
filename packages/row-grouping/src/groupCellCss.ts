@@ -57,5 +57,7 @@ export const groupCellCss = `
 .lgr-group-cell-total .lgr-group-cell-value {
   font-weight: 600;
   font-style: italic;
+  /* Allow the last italic glyph to overhang without clipping its stroke. */
+  padding-inline-end: 0.2em;
 }
 `;

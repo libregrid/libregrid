@@ -1,8 +1,9 @@
+import { STAGE_PIVOT } from '@libregrid/core';
 import { _getClientSideRowModel } from 'ag-grid-community';
 import type { BeanCollection, ColDef, ColGroupDef, ColKey, Column } from 'ag-grid-community';
 import type { PivotResultColsService } from './pivotResultColsService';
 
-function refresh(beans: BeanCollection): void { _getClientSideRowModel(beans)?.refreshModel({ step: 'pivot' }); }
+function refresh(beans: BeanCollection): void { _getClientSideRowModel(beans)?.refreshModel({ step: STAGE_PIVOT }); }
 
 /** Whether pivot mode is enabled, even before a pivot-axis column is selected. */
 export function isPivotMode(beans: BeanCollection): boolean { return beans.colModel.pivotMode === true; }

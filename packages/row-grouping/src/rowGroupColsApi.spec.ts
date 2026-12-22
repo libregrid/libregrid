@@ -1,3 +1,4 @@
+import { _STAGE_GROUP } from 'ag-grid-community';
 import { describe, expect, it, vi } from 'vitest';
 import type { BeanCollection, IRowGroupColsService } from 'ag-grid-community';
 import {
@@ -35,28 +36,28 @@ describe('rowGroupColsApi', () => {
     const { beans, svc, rowModel } = makeBeans();
     setRowGroupColumns(beans, ['country']);
     expect(svc!.setColumns).toHaveBeenCalledWith(['country'], 'api');
-    expect(rowModel!.refreshModel).toHaveBeenCalledWith({ step: 'group' });
+    expect(rowModel!.refreshModel).toHaveBeenCalledWith({ step: _STAGE_GROUP });
   });
 
   it('addRowGroupColumns delegates and refreshes', () => {
     const { beans, svc, rowModel } = makeBeans();
     addRowGroupColumns(beans, ['country']);
     expect(svc!.addColumns).toHaveBeenCalledWith(['country'], 'api');
-    expect(rowModel!.refreshModel).toHaveBeenCalledWith({ step: 'group' });
+    expect(rowModel!.refreshModel).toHaveBeenCalledWith({ step: _STAGE_GROUP });
   });
 
   it('removeRowGroupColumns delegates and refreshes', () => {
     const { beans, svc, rowModel } = makeBeans();
     removeRowGroupColumns(beans, ['country']);
     expect(svc!.removeColumns).toHaveBeenCalledWith(['country'], 'api');
-    expect(rowModel!.refreshModel).toHaveBeenCalledWith({ step: 'group' });
+    expect(rowModel!.refreshModel).toHaveBeenCalledWith({ step: _STAGE_GROUP });
   });
 
   it('moveRowGroupColumn delegates and refreshes', () => {
     const { beans, svc, rowModel } = makeBeans();
     moveRowGroupColumn(beans, 0, 2);
     expect(svc!.moveColumn).toHaveBeenCalledWith(0, 2, 'api');
-    expect(rowModel!.refreshModel).toHaveBeenCalledWith({ step: 'group' });
+    expect(rowModel!.refreshModel).toHaveBeenCalledWith({ step: _STAGE_GROUP });
   });
 
   it('getRowGroupColumns returns the service columns and does not refresh', () => {

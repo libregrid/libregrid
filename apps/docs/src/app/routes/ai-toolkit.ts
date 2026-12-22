@@ -120,6 +120,18 @@ const handler = createGridCommandHandler({
 await listenNodeGateway({ handler, port: 8787 }); // POST /v1/grid-command · GET /health`,
   },
   {
+    id: 'jev',
+    label: 'Jev and chat fallback',
+    language: 'bash',
+    filename: 'gateway.env',
+    description: 'Experimental OpenRouter setup. Set OPENROUTER_API_KEY in your server secret manager. Jev handles supported commands first. Remove JEV_FALLBACK_MODEL to disable chat. A fallback can send the request to a second model and incur extra cost.',
+    code: `AI_PROVIDER=openrouter-jev
+JEV_MODEL=typesafe/jev-1.16
+JEV_MIN_CONFIDENCE=0.8
+JEV_FALLBACK_MODEL=nvidia/nemotron-3.5-super-vl:free
+GATEWAY_TIMEOUT_MS=68000`,
+  },
+  {
     id: 'any-language',
     label: 'Any language',
     language: 'bash',

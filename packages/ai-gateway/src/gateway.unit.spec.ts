@@ -335,6 +335,8 @@ describe('OpenAI-compatible chat completions provider', () => {
       model: 'openrouter/free',
       baseUrl: 'https://openrouter.ai/api/v1',
       requireParameters: true,
+      reasoningEnabled: false,
+      temperature: 0,
       referer: 'https://libregrid.dev',
       title: 'LibreGrid Docs',
       fetch,
@@ -351,6 +353,8 @@ describe('OpenAI-compatible chat completions provider', () => {
       model: 'openrouter/free',
       response_format: { type: 'json_schema', json_schema: { name: 'libregrid_grid_command', strict: true } },
       provider: { require_parameters: true },
+      reasoning: { enabled: false },
+      temperature: 0,
     });
     expect(body.messages).toEqual([
       { role: 'system', content: 'system instructions' },
@@ -375,6 +379,8 @@ describe('OpenAI-compatible chat completions provider', () => {
     expect(url).toBe('https://api.openai.com/v1/chat/completions');
     const body = JSON.parse(String(init.body)) as Record<string, unknown>;
     expect(body.provider).toBeUndefined();
+    expect(body.reasoning).toBeUndefined();
+    expect(body.temperature).toBeUndefined();
     expect((init.headers as Record<string, string>)['http-referer']).toBeUndefined();
   });
 

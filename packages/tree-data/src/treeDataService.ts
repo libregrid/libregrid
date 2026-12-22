@@ -1,4 +1,4 @@
-import { BeanStub, type RowNode } from 'ag-grid-community';
+import { BeanStub, _getClientSideRowModel, _STAGE_GROUP, type RowNode } from 'ag-grid-community';
 
 /** Mutates the configured tree-data source shape for managed row drops. */
 export class TreeDataService extends BeanStub {
@@ -23,8 +23,7 @@ export class TreeDataService extends BeanStub {
     else this.movePath(node, target);
     node.parent = target;
     target.expanded = true;
-    const model = this.beans.rowModel as { refreshModel?: (params: { step: 'group'; rowDataUpdated: boolean }) => void };
-    model.refreshModel?.({ step: 'group', rowDataUpdated: true });
+    _getClientSideRowModel(this.beans)?.refreshModel({ step: _STAGE_GROUP, rowDataUpdated: true });
     return true;
   }
 

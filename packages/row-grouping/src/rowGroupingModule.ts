@@ -64,6 +64,13 @@ const SharedAggregationModule: Module = {
   version: VERSION,
 };
 
+const ShowValuesAsModule: Module = {
+  moduleName: 'ShowValuesAs',
+  version: VERSION,
+  enterprise: true,
+  beans: [ShowValuesAsService],
+};
+
 const CsrmGroupStagesModule: Module = {
   moduleName: 'CsrmGroupStages',
   version: VERSION,
@@ -100,7 +107,6 @@ export const RowGroupingModule: _ModuleWithApi<
     GroupFilterStage,
     GroupSortStage,
     FooterService,
-    ShowValuesAsService,
     FlattenStage,
     AggregationStage,
     FilterAggregateStage,
@@ -117,6 +123,7 @@ export const RowGroupingModule: _ModuleWithApi<
     EnterpriseCoreModule,
     SharedRowGroupingModule,
     SharedAggregationModule,
+    ShowValuesAsModule,
     CsrmGroupStagesModule,
     CsrmHierarchyModule,
   ],

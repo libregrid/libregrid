@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AllCommunityModule,
+  ROOT_NODE_ID,
   createGrid,
   ModuleRegistry,
   type GridApi,
@@ -254,6 +255,21 @@ describe('ServerSideSelectionModule', () => {
     // package the call below would be a silent no-op (no selectionSvc bean).
     api?.setNodesSelected({ nodes: [row], newValue: true, source: 'api' });
     expect(row.isSelected()).toBe(true);
+  });
+
+  it('respects isRowSelectable on loaded rows and the root during state restore', async () => {
+    ModuleRegistry.registerModules([AllCommunityModule, ServerSideSelectionModule]);
+    await createSelectionGrid({
+      rowSelection: {
+        mode: 'multiRow',
+        isRowSelectable: (row: RowNode) => row.level >= 0 && row.id !== '0',
+      },
+    }).service;
+    await loadedRow('1');
+    api!.setServerSideSelectionState({ selectAll: true, toggledNodes: [] });
+    expect(node(ROOT_NODE_ID).isSelected()).toBe(false);
+    expect(node('0').isSelected()).toBe(false);
+    expect(node('1').isSelected()).toBe(true);
   });
 
   it('captures row selections as `select` ops and ignores hydration flips', async () => {

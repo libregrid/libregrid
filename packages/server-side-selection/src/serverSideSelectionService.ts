@@ -70,7 +70,6 @@ export class ServerSideSelectionService extends BaseSelectionService {
   // Selection batch: while depth > 0, `selectionChanged` is coalesced into one
   // pending event (carrying the first source seen) and flushed when the
   // outermost batch ends.
-  private selectionBatchDepth = 0;
   private pendingSelectionChanged = false;
   private pendingSelectionSource: SelectionEventSourceType | null = null;
 
@@ -204,6 +203,7 @@ export class ServerSideSelectionService extends BaseSelectionService {
       rowNode,
       event.shiftKey,
       event.metaKey || event.ctrlKey,
+      'repeat' in event && event.repeat,
       source,
       column,
     );

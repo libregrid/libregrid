@@ -101,21 +101,30 @@ export class ExcelExportDemo {
     this.scoresApi = api;
   }
 
-  exportSingle(): void {
-    this.api?.exportDataAsExcel({ fileName: 'trades.xlsx', sheetName: 'Trades' });
-    this.status.set('Downloaded trades.xlsx');
+  async exportSingle(): Promise<void> {
+    if (!this.api) return;
+    try {
+      await this.api.exportDataAsExcel({ fileName: 'trades.xlsx', sheetName: 'Trades' });
+      this.status.set('Downloaded trades.xlsx');
+    } catch {
+      this.status.set('Could not export trades.xlsx.');
+    }
   }
 
-  exportMultiple(): void {
+  async exportMultiple(): Promise<void> {
     if (!this.api || !this.scoresApi) return;
-    const sheets = [
-      this.api.getSheetDataForExcel({ sheetName: 'Trades' }),
-      this.scoresApi.getSheetDataForExcel({ sheetName: 'Scores' }),
-    ];
-    this.api.exportMultipleSheetsAsExcel({
-      data: sheets.filter((sheet): sheet is string => sheet !== undefined),
-      fileName: 'multi.xlsx',
-    });
-    this.status.set('Downloaded multi.xlsx');
+    try {
+      const sheets = [
+        this.api.getSheetDataForExcel({ sheetName: 'Trades' }),
+        this.scoresApi.getSheetDataForExcel({ sheetName: 'Scores' }),
+      ];
+      await this.api.exportMultipleSheetsAsExcel({
+        data: sheets.filter((sheet): sheet is string => sheet !== undefined),
+        fileName: 'multi.xlsx',
+      });
+      this.status.set('Downloaded multi.xlsx');
+    } catch {
+      this.status.set('Could not export multi.xlsx.');
+    }
   }
 }

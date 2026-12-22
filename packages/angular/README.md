@@ -11,11 +11,11 @@ signals, and define typed grid options. Use this package alongside
 In an existing Angular application:
 
 ```bash
-npm install "ag-grid-community@^36.3.0" "ag-grid-angular@^36.3.0" @libregrid/angular @libregrid/row-grouping
+npm install "ag-grid-community@^37.0.0" "ag-grid-angular@^37.0.0" @libregrid/angular @libregrid/row-grouping
 ```
 
-The integration requires Angular core `>=20` and AG Grid Community
-`>=36.1.0 <37`. Match `ag-grid-angular` to your AG Grid Community version and
+The integration requires Angular core `>=21` and AG Grid Community
+`>=37.0.0 <38`. Match `ag-grid-angular` to your AG Grid Community version and
 satisfy that wrapper's Angular peer dependencies. The row-grouping package is
 included here for the example; substitute your own feature modules as needed.
 

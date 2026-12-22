@@ -1,3 +1,4 @@
+import type { ColumnIndicatorIcon } from 'ag-grid-community';
 import {
   BeanStub,
   _getClientSideRowModel,
@@ -180,6 +181,14 @@ function mergeModeDef(base: ShowValuesAsModeDef, partial: Partial<ShowValuesAsMo
  */
 export class ShowValuesAsService extends BeanStub implements IShowValuesAsService, NamedBean {
   beanName = 'showValuesAsSvc' as const;
+  public readonly indicatorIcon: ColumnIndicatorIcon = {
+    cls: 'ag-show-values-as-icon',
+    iconName: 'showValuesAs',
+    tooltipLocation: 'showValuesAsIndicator',
+    addRefreshListeners: (bean, _column, refresh) => bean.addManagedEventListeners({ columnValueChanged: refresh }),
+    refresh: (column) => this.isApplying(column),
+    getTooltip: (column) => this.getActiveModeTooltip(column),
+  };
 
   public postConstruct(): void {
     this.addManagedEventListeners({

@@ -14,10 +14,18 @@ function makeCol(colId: string, colDef: Record<string, unknown> = {}): AgColumn 
 }
 
 function harness(cols: AgColumn[]) {
-  return makeBeanHarness(RowGroupColsService, {
+  const result = makeBeanHarness(RowGroupColsService, {
     gridOptions: {},
-    beans: { colModel: { getCols: () => cols } },
+    beans: {
+      colModel: {
+        getCols: () => cols,
+        dispatchColumnChangedEvent(type: string, columns: AgColumn[], source: string) {
+          result.beans.eventSvc.dispatchEvent({ type, columns, source, column: columns.length === 1 ? columns[0] : null });
+        },
+      },
+    },
   });
+  return result;
 }
 
 describe('RowGroupColsService', () => {

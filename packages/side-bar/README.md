@@ -9,10 +9,10 @@ visibility and the active panel.
 ## Install
 
 ```bash
-npm install "ag-grid-community@^36.3.0" @libregrid/side-bar @libregrid/columns-tool-panel
+npm install "ag-grid-community@^37.0.0" @libregrid/side-bar @libregrid/columns-tool-panel
 ```
 
-Requires `ag-grid-community >=36.1.0 <37` as a peer dependency. Install
+Requires `ag-grid-community >=37.0.0 <38` as a peer dependency. Install
 `@libregrid/columns-tool-panel` and/or `@libregrid/filters-tool-panel`
 alongside it for the standard panels.
 

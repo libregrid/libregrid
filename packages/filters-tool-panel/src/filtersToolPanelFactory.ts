@@ -4,6 +4,12 @@ import { FiltersToolPanel } from './filtersToolPanel';
 
 export class FiltersToolPanelFactory extends BeanStub implements NamedBean {
   public beanName = 'filterPanelSvc' as const;
+  public onDataTypesInferred(): void {
+    // Rows can arrive after the panel was mounted.
+    const panel = this.beans.sideBar?.comp?.getToolPanelInstance(filtersToolPanelDef.id);
+    if (panel instanceof FiltersToolPanel) panel.onDataTypesInferred();
+  }
+
   public postConstruct(): void { registerToolPanel(this.beans, filtersToolPanelDef); }
 }
 

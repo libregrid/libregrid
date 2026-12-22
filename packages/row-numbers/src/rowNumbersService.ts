@@ -1,3 +1,4 @@
+import type { BeanCollection, _ReactionSlot } from 'ag-grid-community';
 import {
   ROW_NUMBERS_COLUMN_ID,
   isRowNumberCol,
@@ -49,10 +50,6 @@ function isOptions(value: unknown): RowNumbersOptions | undefined {
   return typeof value === 'object' && value !== null ? (value as RowNumbersOptions) : undefined;
 }
 
-/** Map the grid-options change source onto the column event source type. */
-function toColumnSourceType(source: 'api' | 'optionsUpdated'): ColumnEventType {
-  return source === 'optionsUpdated' ? 'gridOptionsChanged' : source;
-}
 
 /**
  * The `rowNumbersSvc` bean: owns the generated row-number column and the
@@ -69,14 +66,17 @@ function toColumnSourceType(source: 'api' | 'optionsUpdated'): ColumnEventType {
  */
 export class RowNumbersService extends _BaseSingleColService implements IRowNumbersService, NamedBean {
   public beanName = 'rowNumbersSvc' as const;
+  public optionReactions!: _ReactionSlot;
+  public wireBeans(beans: BeanCollection): void {
+    this.optionReactions = beans.syncSvc.reactions.add({ refresh: ['rowNumbers', 'getRowHeight'] }, ['columns', 'rows']);
+  }
+
   protected override readonly colKind = 'row-number' as const;
 
   /** The effective resizer state at the last option change (initialised in postConstruct). */
   private resizerActive: boolean = false;
 
   public postConstruct(): void {
-    this.addManagedPropertyListener('rowNumbers', (event) => this.onOptionsChanged(toColumnSourceType(event.source)));
-    this.addManagedPropertyListener('getRowHeight', (event) => this.onOptionsChanged(toColumnSourceType(event.source)));
     this.resizerActive = this.isResizerActive();
   }
 
@@ -142,21 +142,12 @@ export class RowNumbersService extends _BaseSingleColService implements IRowNumb
   }
 
   /** Rebuild the column (or its colDef) after the `rowNumbers` option changed. */
-  private onOptionsChanged(source: ColumnEventType): void {
-    // One column update (36.3+): listeners see the new colDef and the
-    // refreshed column set together, and the refresh runs once at the end.
-    // 36.1 and 36.2 have no column update batching, so the calls are optional.
-    const colModel = this.beans.colModel as typeof this.beans.colModel & {
-      beginColUpdate?: () => void;
-      endColUpdate?: () => void;
-    };
-    colModel.beginColUpdate?.();
-    try {
-      this.refreshColDef(source);
-      colModel.refreshAll(source);
-    } finally {
-      colModel.endColUpdate?.();
-    }
+  public applyColumnOptions(source: ColumnEventType): boolean {
+    this.refreshColDef(source);
+    return true;
+  }
+
+  public applyOptions(): void {
     // The resizer is a per-cell feature created when the cell component is
     // attached, not when the column model refreshes: toggling it requires the
     // existing cells to be re-created (redraw destroys and rebuilds every row,

@@ -1,3 +1,4 @@
+import { STAGE_MAP } from '@libregrid/core';
 import { describe, it, expect, vi } from 'vitest';
 import { makeBeanHarness } from '@libregrid/core/testing';
 import type { RowNode } from 'ag-grid-community';
@@ -58,7 +59,7 @@ describe('ExpansionService', () => {
       bean.setExpanded(node, true);
       expect(node.expanded).toBe(true);
       expect(node.dispatchRowEvent).toHaveBeenCalledWith('expandedChanged');
-      expect(refreshModel).toHaveBeenCalledWith({ step: 'map' });
+      expect(refreshModel).toHaveBeenCalledWith({ step: STAGE_MAP });
       destroy();
     });
   });
@@ -74,7 +75,7 @@ describe('ExpansionService', () => {
 
       expect(a.expanded).toBe(true);
       expect(b.expanded).toBe(false);
-      expect(refreshModel).toHaveBeenCalledWith({ step: 'map' });
+      expect(refreshModel).toHaveBeenCalledWith({ step: STAGE_MAP });
       destroy();
     });
 

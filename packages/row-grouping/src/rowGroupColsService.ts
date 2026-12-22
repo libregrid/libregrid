@@ -1,8 +1,4 @@
-import {
-  BeanStub,
-  _dispatchColumnChangedEvent,
-  type NamedBean,
-} from 'ag-grid-community';
+import { BeanStub, type NamedBean } from 'ag-grid-community';
 import type {
   AgColumn,
   ColKey,
@@ -159,7 +155,7 @@ export class RowGroupColsService extends BeanStub implements IRowGroupColsServic
     const changed = this.pending ? [...this.pending] : null;
     this.pending = null;
     if (changed?.length) {
-      _dispatchColumnChangedEvent(this.beans.eventSvc, 'columnRowGroupChanged', changed, source);
+      this.beans.colModel.dispatchColumnChangedEvent('columnRowGroupChanged', changed, source);
     }
   }
 

@@ -1,3 +1,5 @@
+import { STAGE_MAP } from '@libregrid/core';
+import { _STAGE_GROUP } from 'ag-grid-community';
 import { BeanStub, _getClientSideRowModel, _getServerSideRowModel, type NamedBean, type RowNode } from 'ag-grid-community';
 import type { GridApi, IExpansionService, RowCtrl, RowGroupExpansionState } from 'ag-grid-community';
 
@@ -34,8 +36,10 @@ export class ExpansionService
     if (this.isExpanded(rowNode) === expanded) return;
     rowNode.expanded = expanded;
     rowNode.dispatchRowEvent('expandedChanged');
-    const ssrmListener = this.beans as typeof this.beans & { ssrmExpandListener?: { onGroupExpanded(node: RowNode, state: boolean): void } };
-    ssrmListener.ssrmExpandListener?.onGroupExpanded(rowNode, expanded);
+    const model = this.beans.rowModel;
+    if (model && 'onGroupExpanded' in model && typeof model.onGroupExpanded === 'function') {
+      model.onGroupExpanded(rowNode, expanded);
+    }
     this.onGroupExpandedOrCollapsed();
   }
 
@@ -49,7 +53,7 @@ export class ExpansionService
   }
 
   public onGroupExpandedOrCollapsed(): void {
-    _getClientSideRowModel(this.beans)?.refreshModel({ step: 'map' });
+    _getClientSideRowModel(this.beans)?.refreshModel({ step: STAGE_MAP });
     _getServerSideRowModel(this.beans)?.resetRowHeights();
   }
 
@@ -109,7 +113,7 @@ export class ExpansionService
    * separate stored "default" to copy back from.
    */
   public resetExpansion(): void {
-    _getClientSideRowModel(this.beans)?.refreshModel({ step: 'group' });
+    _getClientSideRowModel(this.beans)?.refreshModel({ step: _STAGE_GROUP });
   }
 
   public getExpansionState(): RowGroupExpansionState {

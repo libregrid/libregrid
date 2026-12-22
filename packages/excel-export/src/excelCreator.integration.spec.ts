@@ -250,6 +250,19 @@ describe('ExcelCreator (integration)', () => {
     expect(secondCells).toHaveLength(2);
   });
 
+  it('rejects a failed export and reports the failure through exportEnd', async () => {
+    ModuleRegistry.registerModules([AllCommunityModule, ExcelExportModule]);
+    api = createTradeGrid();
+    const ended = vi.fn();
+    api.addEventListener('exportEnd', ended);
+    await expect(api.exportDataAsExcel({
+      processCellCallback: () => { throw new Error('Cannot format cell'); },
+    })).rejects.toThrow('Cannot format cell');
+    await vi.waitFor(() => expect(ended.mock.calls[0]?.[0]).toMatchObject({
+      format: 'excel', source: 'api', success: false,
+    }));
+  });
+
   it('downloads with the configured file name', async () => {
     ModuleRegistry.registerModules([AllCommunityModule, ExcelExportModule]);
     api = createTradeGrid();
@@ -268,7 +281,14 @@ describe('ExcelCreator (integration)', () => {
       }
       return element;
     });
-    api!.exportDataAsExcel({ fileName: 'report.xlsx' });
+    const started = vi.fn();
+    const ended = vi.fn();
+    api!.addEventListener('exportStart', started);
+    api!.addEventListener('exportEnd', ended);
+    await api!.exportDataAsExcel({ fileName: 'report.xlsx' });
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce());
+    expect(started.mock.calls[0]![0]).toMatchObject({ format: 'excel', source: 'api' });
+    expect(ended.mock.calls[0]![0]).toMatchObject({ success: true, fileName: 'report.xlsx' });
     expect(anchors).toHaveLength(1);
     expect(anchors[0]!.download).toBe('report.xlsx');
     expect(anchors[0]!.click).toHaveBeenCalled();

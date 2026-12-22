@@ -11,11 +11,11 @@ renderers provide Material controls for selected grid UI elements.
 In an Angular application with a configured Material 3 theme:
 
 ```bash
-npm install "ag-grid-community@^36.3.0" "ag-grid-angular@^36.3.0" @libregrid/angular @libregrid/material
+npm install "ag-grid-community@^37.0.0" "ag-grid-angular@^37.0.0" @libregrid/angular @libregrid/material
 ```
 
-The bridge requires Angular core, common, Material, and CDK `>=20`, plus
-`ag-grid-community >=36.1.0 <37`. Install Material and CDK at versions compatible
+The bridge requires Angular core, common, Material, and CDK 21 or 22, plus
+`ag-grid-community >=37.0.0 <38`. Install Material and CDK at versions compatible
 with the rest of your Angular application if they are not already present.
 Match `ag-grid-angular` to the AG Grid Community version.
 

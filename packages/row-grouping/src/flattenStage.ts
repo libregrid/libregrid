@@ -1,8 +1,9 @@
+import type { BeanCollection, _ReactionSlot } from 'ag-grid-community';
 import {
   BeanStub,
   type _IRowNodeFlattenStage,
   type GridOptions,
-  type RefreshModelParams,
+  type _RefreshModelParams as RefreshModelParams,
   type NamedBean,
   type RowNode,
   _getClientSideRowModel,
@@ -11,6 +12,10 @@ import type { FooterService } from './footerService';
 
 export class FlattenStage extends BeanStub implements _IRowNodeFlattenStage, NamedBean {
   beanName = 'flattenStage' as const;
+  public optionReactions!: _ReactionSlot;
+  public wireBeans(beans: BeanCollection): void {
+    this.optionReactions = beans.syncSvc.reactions.add({ refresh: this.refreshProps }, ['rows', 'rowModel']);
+  }
 
   readonly step = 'map' as const;
   readonly refreshProps: (keyof GridOptions)[] | null = [

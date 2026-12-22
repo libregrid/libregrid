@@ -1,3 +1,4 @@
+import type { BeanCollection, _ReactionSlot } from 'ag-grid-community';
 import {
   BeanStub,
   type GridOptions,
@@ -34,6 +35,10 @@ import type { ChangedPath } from 'ag-grid-community';
  */
 export class GroupSortStage extends BeanStub implements _IRowNodeSortStage, NamedBean {
   beanName = 'groupSortStage' as const;
+  public optionReactions!: _ReactionSlot;
+  public wireBeans(beans: BeanCollection): void {
+    this.optionReactions = beans.syncSvc.reactions.add({ refresh: this.refreshProps }, ['rows', 'rowModel']);
+  }
 
   readonly step = 'sort' as const;
   readonly refreshProps: (keyof GridOptions)[] = ['postSortRows', 'accentedSort'];
@@ -56,7 +61,7 @@ export class GroupSortStage extends BeanStub implements _IRowNodeSortStage, Name
           ? rowNodeSorter.doFullSortInPlace(source.slice(), sortOptions)
           : source.slice();
       node.childrenAfterSort = sorted;
-      this.updateAfterSort(node);
+      if (node.sibling) node.sibling.childrenAfterSort = sorted;
       for (const child of sorted) {
         if (child.group) sortLevel(child);
       }
@@ -64,31 +69,5 @@ export class GroupSortStage extends BeanStub implements _IRowNodeSortStage, Name
 
     sortLevel(rootNode);
     postSortFunc?.(_addGridCommonParams(this.gos, { nodes: rootNode.childrenAfterSort ?? [] }));
-  }
-
-  /** Mirrors Community's own (unexported) `updateRowNodeAfterSort` from `sortStage.ts`, per level. */
-  private updateAfterSort(node: RowNode): void {
-    const childrenAfterSort = node.childrenAfterSort;
-    const sibling = node.sibling;
-    if (sibling) sibling.childrenAfterSort = childrenAfterSort;
-    if (!childrenAfterSort) return;
-
-    for (let i = 0, last = childrenAfterSort.length - 1; i <= last; i++) {
-      const child = childrenAfterSort[i]!;
-      const first = i === 0;
-      const isLast = i === last;
-      if (child.firstChild !== first) {
-        child.firstChild = first;
-        child.dispatchRowEvent('firstChildChanged');
-      }
-      if (child.lastChild !== isLast) {
-        child.lastChild = isLast;
-        child.dispatchRowEvent('lastChildChanged');
-      }
-      if (child.childIndex !== i) {
-        child.childIndex = i;
-        child.dispatchRowEvent('childIndexChanged');
-      }
-    }
   }
 }

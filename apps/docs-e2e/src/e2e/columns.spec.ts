@@ -14,6 +14,9 @@ async function dropColumn(source: Locator, target: Locator): Promise<void> {
 test.describe('Columns Tool Panel', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/columns');
+    const notice = page.locator('#klaro-cookie-notice');
+    await notice.getByRole('button', { name: 'Reject analytics' }).click();
+    await expect(notice).toBeHidden();
     await expect(page.locator('.ag-root-wrapper')).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('.lgr-columns-tool-panel')).toBeVisible();
   });

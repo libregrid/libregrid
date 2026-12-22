@@ -23,6 +23,17 @@ export class ShowRowGroupColsService
   implements IShowRowGroupColsService, NamedBean
 {
   beanName = 'showRowGroupCols' as const;
+  public getGroupColsForSource(column: AgColumn): AgColumn[] | undefined {
+    const groups = this.columns.filter((col) => {
+      const show = col.getColDef().showRowGroup;
+      return column.rowGroupActive && (show === true || show === column.getColId());
+    });
+    return groups.length ? groups : undefined;
+  }
+
+  public getSortSources(column: AgColumn): AgColumn[] | undefined {
+    return this.getSourceColumnsForGroupColumn(column) ?? undefined;
+  }
 
   public columns: AgColumn[] = [];
 

@@ -15,3 +15,11 @@ export {
   type HttpGridCommandTransportOptions,
 } from './transport';
 export { VERSION } from './version';
+export {
+  interpretGridCommand,
+  type GridVocabulary,
+  type GridMatchingOptions,
+  type GridColumnMatching,
+  type GridClarification,
+  type GridInterpretation,
+} from './matching';
