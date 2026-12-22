@@ -1,3 +1,4 @@
+import { ArchiveNotice, VersionPicker } from './version-picker';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -71,6 +72,8 @@ interface NavSection {
     MatSidenavModule,
     MatFormFieldModule,
     MatInputModule,
+    ArchiveNotice,
+    VersionPicker,
     ThemePicker,
   ],
   styles: `
@@ -134,6 +137,12 @@ interface NavSection {
 
     @media (min-width: 960px) {
       .lgr-tagline { display: inline; }
+    }
+
+    @media (max-width: 420px) {
+      .lgr-toolbar mat-toolbar { padding-inline: 4px; gap: 0; }
+      .lgr-brand-mark { display: none; }
+      .lgr-brand { font-size: 1rem; margin: 0; }
     }
 
     .lgr-spacer { flex: 1 1 auto; }
@@ -358,6 +367,7 @@ interface NavSection {
         <span class="lgr-spacer"></span>
 
         <div class="lgr-toolbar-actions">
+          <lgr-version-picker />
           <lgr-theme-picker />
 
           <button
@@ -369,6 +379,7 @@ interface NavSection {
           </button>
         </div>
       </mat-toolbar>
+      <lgr-archive-notice />
     </header>
 
     <mat-sidenav-container class="shell" autosize>

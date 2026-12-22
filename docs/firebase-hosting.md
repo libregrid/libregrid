@@ -1,21 +1,57 @@
 # Firebase Hosting launch guide
 
-The documentation application is a static Angular single-page application. Firebase Hosting serves `apps/docs/dist/browser`; the rewrite in [`firebase.json`](../firebase.json) lets Angular handle direct requests to documentation and policy routes.
+Firebase Hosting serves the current Angular app at `/` and independent release
+builds at `/versions/<version>/`. The version menu keeps the current page,
+query and fragment when the target release has that page. Otherwise it opens
+that release’s overview. Each archive has a banner, pinned install commands
+and a noindex directive. Archived AI demos use local sample responses.
 
-## Local and preview deployment
+## Build and deploy all editions
+
+Run these commands from the repository root. Fetch the release tags once
+or whenever a new archive is added.
 
 ```sh
-npm -w apps/docs run build
+git fetch origin --tags
+npm ci
+npm run hosting:build
 firebase emulators:start --only hosting
-firebase hosting:channel:deploy preview
 ```
 
-Deploy production after reviewing the preview:
+In another terminal, verify the version picker against the emulator.
 
 ```sh
-npm -w apps/docs run build
+DOCS_ARCHIVES=1 BASE_URL=http://127.0.0.1:5000 npx playwright test --config apps/docs-e2e/playwright.config.ts versions.spec.ts
+```
+
+Preview and then deploy the same assembled directory after reviewing it.
+
+```sh
+firebase hosting:channel:deploy preview
 firebase deploy --only hosting
 ```
+
+The `hosting:serve`, `hosting:preview` and `hosting:deploy` npm scripts each
+build all editions before their respective Firebase command. The Angular
+development server and `npm -w apps/docs run build` only build the current
+edition and show the version as a badge.
+
+## Release archives
+
+[Firebase rewrites](../firebase.json) list the archived versions, newest first,
+between the API and the catch-all rule. The stable release sync records the
+previous version before updating the docs stamp. Candidate builds skip this
+step. Check the release diff for a new rewrite and make sure the corresponding
+stable tag is available before deploying.
+
+[The builder](../tools/docs-versions/build.mjs) exports each tag to a temporary
+directory, uses its own lockfile, and builds with that release’s base URL.
+Only the temporary copy receives the shared picker, pinned commands and local
+AI transport. Each index gets the same list of versions and routes.
+The completed site is in `.firebase/docs/browser`. A missing tag or failed
+archive build stops deployment. To backfill another release, add its rewrite
+and check whether the [archive adapter](../tools/docs-versions/archive.mjs)
+needs to handle an older template.
 
 ## Local AI gateway for the docs demo
 
@@ -33,9 +69,8 @@ node --env-file=.secrets packages/ai-gateway/dist/server.js
 npx nx serve docs
 ```
 
-On the `/ai-toolkit` page, set the mode to **External HTTP gateway**. Keep
-the default `/v1/grid-command` endpoint. The dev server sends that path to the
-gateway on port 8787.
+Open `/ai-toolkit`. The dev server sends `/v1/grid-command` to the gateway
+on port 8787. Use `/ai-toolkit?mock=1` for local sample responses.
 
 The Vite dev server behind `npx nx serve docs` bundles the `cors` package as
 global middleware, and it reflects an `Access-Control-Allow-Origin` header on

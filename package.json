@@ -40,6 +40,7 @@
     "ai:benchmark": "LIBREGRID_JEV_BENCHMARK=1 vitest run tools/ai-system-one/benchmark.spec.ts --disableConsoleIntercept --silent=false",
     "docs": "npm -w apps/docs run dev",
     "webapp:build": "npm -w apps/docs run build",
+    "hosting:build": "npm -w apps/docs run hosting:build",
     "hosting:serve": "npm -w apps/docs run hosting:serve",
     "hosting:preview": "npm -w apps/docs run hosting:preview",
     "hosting:deploy": "npm -w apps/docs run hosting:deploy",

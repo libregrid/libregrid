@@ -47,10 +47,33 @@ function ensureChangelogEntry(rootDir, manifestRel, version) {
   return true;
 }
 
+function addArchiveRewrite(hosting, version) {
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return false;
+  const base = '/versions/' + version;
+  const destination = base + '/index.html';
+  if (hosting.rewrites.some((rule) => rule.destination === destination)) return false;
+  const index = hosting.rewrites.findIndex((rule) => rule.source.startsWith('/versions/') || rule.source === '**');
+  if (index === -1) throw new Error('Missing docs SPA rewrite');
+  hosting.rewrites.splice(index, 0, { source: base + '{,/**}', destination });
+  return true;
+}
+
 /** Writes the lockstep version into the private workspace manifests. */
 export function syncManifests(rootDir = root) {
   const version = libregridVersion(rootDir);
   const written = [];
+  // Capture the previous stable docs before stamping the next release.
+  const configPath = join(rootDir, 'firebase.json');
+  if (existsSync(configPath) && /^\d+\.\d+\.\d+$/.test(version)) {
+    const stamp = readFileSync(join(rootDir, DOCS_VERSION_FILE), 'utf8');
+    const previous = /LIBREGRID_VERSION = '([^']+)'/.exec(stamp)?.[1];
+    if (!previous) throw new Error('Cannot determine the previous docs version');
+    const config = JSON.parse(readFileSync(configPath, 'utf8'));
+    if (version !== previous && addArchiveRewrite(config.hosting, previous)) {
+      writeFileSync(configPath, JSON.stringify(config, null, 2) + '\n');
+      written.push('firebase.json');
+    }
+  }
   for (const rel of SYNCED_MANIFESTS) {
     const path = join(rootDir, rel);
     const contents = readFileSync(path, 'utf8');
