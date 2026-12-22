@@ -1,5 +1,9 @@
 # @libregrid/source
 
+## 2.0.1
+
+Version synced with the lockstep release.
+
 ## 2.0.0
 
 Version synced with the lockstep release.

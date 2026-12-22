@@ -1,6 +1,6 @@
 {
   "name": "@libregrid/server-side-selection",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Server-side selection for AG Grid Community server-side row model grids — part of LibreGrid",
   "keywords": ["libregrid", "ag-grid", "server-side", "selection", "ssrm"],
   "homepage": "https://github.com/libregrid/libregrid#readme",
@@ -15,8 +15,8 @@
   "sideEffects": false,
   "peerDependencies": { "ag-grid-community": ">=37.0.0 <38" },
   "dependencies": {
-    "@libregrid/core": "^2.0.0",
-    "@libregrid/server-side-row-model": "^2.0.0"
+    "@libregrid/core": "^2.0.1",
+    "@libregrid/server-side-row-model": "^2.0.1"
   },
   "files": ["dist", "LICENSE", "NOTICE", "README.md"],
   "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } }

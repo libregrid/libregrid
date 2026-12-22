@@ -1,5 +1,41 @@
 # @libregrid/all
 
+## 2.0.1
+
+### Patch Changes
+
+- @libregrid/advanced-filter@2.0.1
+  - @libregrid/ai-toolkit@2.0.1
+  - @libregrid/angular@2.0.1
+  - @libregrid/batch-edit@2.0.1
+  - @libregrid/cell-selection@2.0.1
+  - @libregrid/clipboard@2.0.1
+  - @libregrid/column-header-edit@2.0.1
+  - @libregrid/columns-tool-panel@2.0.1
+  - @libregrid/core@2.0.1
+  - @libregrid/excel-export@2.0.1
+  - @libregrid/filters-tool-panel@2.0.1
+  - @libregrid/find@2.0.1
+  - @libregrid/formulas@2.0.1
+  - @libregrid/integrated-charts@2.0.1
+  - @libregrid/master-detail@2.0.1
+  - @libregrid/material@2.0.1
+  - @libregrid/menu@2.0.1
+  - @libregrid/multi-filter@2.0.1
+  - @libregrid/notes@2.0.1
+  - @libregrid/pivot@2.0.1
+  - @libregrid/rich-select@2.0.1
+  - @libregrid/row-grouping@2.0.1
+  - @libregrid/row-numbers@2.0.1
+  - @libregrid/server-side-row-model@2.0.1
+  - @libregrid/server-side-selection@2.0.1
+  - @libregrid/set-filter@2.0.1
+  - @libregrid/side-bar@2.0.1
+  - @libregrid/sparklines@2.0.1
+  - @libregrid/status-bar@2.0.1
+  - @libregrid/tree-data@2.0.1
+  - @libregrid/viewport-row-model@2.0.1
+
 ## 2.0.0
 
 ### Patch Changes

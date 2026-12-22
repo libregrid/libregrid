@@ -1,6 +1,6 @@
 {
   "name": "@libregrid/menu",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Context menu and column menu for AG Grid Community — part of LibreGrid",
   "keywords": ["libregrid", "ag-grid", "data-grid", "context-menu", "column-menu"],
   "homepage": "https://github.com/libregrid/libregrid#readme",
@@ -14,7 +14,7 @@
   "type": "module",
   "sideEffects": false,
   "peerDependencies": { "ag-grid-community": ">=37.0.0 <38" },
-  "dependencies": { "@libregrid/core": "^2.0.0" },
+  "dependencies": { "@libregrid/core": "^2.0.1" },
   "files": ["dist", "LICENSE", "NOTICE", "README.md"],
   "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } }
 }
