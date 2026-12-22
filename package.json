@@ -34,6 +34,8 @@
     "sync:version": "node tools/version/workspace.mjs sync",
     "version:packages": "changeset version && npm run sync:version && node tools/version/workspace.mjs generate",
     "release": "npm run gen:version && npm run release:preflight && npm run verify && npx changeset publish",
+    "ai:demo": "esbuild tools/ai-system-one/server.ts --tsconfig=tsconfig.base.json --bundle --platform=node --format=esm --external:esbuild --outfile=tools/ai-system-one/dist/demo.mjs && node tools/ai-system-one/dist/demo.mjs",
+    "ai:benchmark": "LIBREGRID_JEV_BENCHMARK=1 vitest run tools/ai-system-one/benchmark.spec.ts --disableConsoleIntercept --silent=false",
     "docs": "npm -w apps/docs run dev",
     "webapp:build": "npm -w apps/docs run build",
     "hosting:serve": "npm -w apps/docs run hosting:serve",

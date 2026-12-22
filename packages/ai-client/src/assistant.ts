@@ -5,6 +5,7 @@ import {
   revisionFor,
   validateGridCommandRequest,
   validateGridCommandResponse,
+  validateProviderGridOutput,
   type GridCommandContext,
   type GridCommandFailure,
   type GridCommandRequest,
@@ -14,9 +15,12 @@ import {
   type JsonValue,
 } from '@libregrid/ai-protocol';
 import { createHttpGridCommandTransport, type GridCommandTransport, type HttpGridCommandTransportOptions } from './transport';
+import { interpretGridCommand, type GridVocabulary, type GridInterpretation } from './matching';
 
 export type GridAssistantErrorCode =
   | 'INVALID_COMMAND'
+  | 'CLARIFICATION_REQUIRED'
+  | 'INVALID_REVISION'
   | 'INVALID_GRID_SCHEMA'
   | 'INVALID_GATEWAY_RESPONSE'
   | 'GATEWAY_REJECTED'
@@ -33,7 +37,7 @@ export class GridAssistantError extends Error {
   }
 }
 
-export interface GridAssistantOptions extends HttpGridCommandTransportOptions {
+export interface GridAssistantOptions extends HttpGridCommandTransportOptions, GridVocabulary {
   api: GridApi;
   transport?: GridCommandTransport;
   schema?: StructuredSchemaParams;
@@ -57,6 +61,8 @@ export interface GridCommandProposal {
   readonly request: GridCommandRequest;
   readonly response: GridCommandSuccess;
   readonly changes: GridStateChange[];
+  /** Return a newly validated proposal. Pass null to omit a proposed feature. */
+  revise(feature: GridStateKey, after: JsonValue): GridCommandProposal;
   apply(): GridApplyResult;
   isStale(): boolean;
 }
@@ -137,37 +143,73 @@ function failureMessage(failure: GridCommandFailure): string {
   return `${failure.error.code}: ${failure.error.message}`;
 }
 
+// The schema alone permits other valid keys, looser inequalities and extra
+// OR branches. Verify the operands the client resolved before offering Apply.
+function checkFilters(filter: JsonValue | undefined, expected: GridInterpretation['filters']) {
+  if (!expected.length) return;
+  const model = isJsonObject(filter) ? filter : {};
+  const columns = isJsonObject(model.filterModel) ? model.filterModel : undefined;
+  for (const column of new Set(expected.map((item) => item.column))) {
+    const required = expected.filter((item) => item.column === column);
+    const actual: JsonObject[] = [];
+    function visit(node: JsonValue | undefined) {
+      if (!isJsonObject(node)) return;
+      if (Array.isArray(node.conditions)) node.conditions.forEach(visit);
+      else if (columns || node.colId === column) actual.push(node);
+    }
+    visit(columns ? columns[column] : model.advancedFilterModel);
+    for (const { type, value } of required) {
+      const index = actual.findIndex((leaf) => Array.isArray(leaf.values)
+        ? type === 'equals' && leaf.values.length === 1 && leaf.values[0] === value
+        : leaf.type === type && leaf.filter === value);
+      if (index < 0 || actual.length > required.length) {
+        throw new GridAssistantError('INVALID_GATEWAY_RESPONSE', 'The proposed filter for ' + column + ' differs from the command.');
+      }
+      actual.splice(index, 1);
+    }
+  }
+}
+
 export function createGridAssistant(options: GridAssistantOptions): GridAssistant {
   const transport = options.transport ?? createHttpGridCommandTransport(options);
   const makeRequest = options.requestId ?? defaultRequestId;
 
-  function prepare(command: string): GridCommandRequest {
+  function prepare(command: string) {
     if (typeof command !== 'string' || command.trim() === '') {
       throw new GridAssistantError('INVALID_COMMAND', 'ai-client: command must be a non-empty string');
     }
+    if (command.trim().length > 4000) throw new GridAssistantError('INVALID_COMMAND', 'Command exceeds 4000 characters.');
     const context = contextFor(options.api, options.context);
     const captured = snapshot(options.api, options.schema, context);
+    const interpretation = interpretGridCommand(command.trim(), captured.gridSchema, options);
+    if (interpretation.clarification) {
+      const details = interpretation.clarification;
+      throw new GridAssistantError(details.choices.length ? 'CLARIFICATION_REQUIRED' : 'INVALID_COMMAND',
+        'Please clarify “' + details.input + '”.', details);
+    }
     const request: GridCommandRequest = {
       protocol: AI_PROTOCOL,
       requestId: makeRequest(),
       revision: captured.revision,
-      command: command.trim(),
+      command: interpretation.command,
       gridSchema: captured.gridSchema,
       currentState: captured.currentState,
       context,
     };
     const validation = validateGridCommandRequest(request);
     if (!validation.ok) throw new GridAssistantError('INVALID_GRID_SCHEMA', 'ai-client: generated request is invalid', validation.issues);
-    return request;
+    return { request, filters: interpretation.filters };
   }
 
-  function currentRevision(request: GridCommandRequest): string {
-    return snapshot(options.api, options.schema, request.context).revision;
+  function currentRevision(): string {
+    return snapshot(options.api, options.schema, contextFor(options.api, options.context)).revision;
   }
 
   async function run(command: string, runOptions: { signal?: AbortSignal } = {}): Promise<GridCommandProposal> {
-    const request = prepare(command);
-    const rawResponse = await transport.send(request, runOptions.signal);
+    const { request, filters } = prepare(command);
+    // Isolate the validated baseline from mutable transport and review objects.
+    const rawResponse = await transport.send(structuredClone(request), runOptions.signal);
+    runOptions.signal?.throwIfAborted();
     const validation = validateGridCommandResponse(request, rawResponse);
     if (!validation.ok) {
       throw new GridAssistantError('INVALID_GATEWAY_RESPONSE', 'ai-client: gateway response failed protocol validation', validation.issues);
@@ -175,15 +217,31 @@ export function createGridAssistant(options: GridAssistantOptions): GridAssistan
     if (validation.value.status === 'error') {
       throw new GridAssistantError('GATEWAY_REJECTED', failureMessage(validation.value), validation.value.error);
     }
-    const response = validation.value;
+    const response = structuredClone(validation.value);
+    checkFilters(response.output.gridState.filter, filters);
+    return proposal(request, response, runOptions.signal);
+  }
+
+  function proposal(request: GridCommandRequest, response: GridCommandSuccess, signal?: AbortSignal): GridCommandProposal {
     const changes = proposalChanges(request, response);
-    const isStale = (): boolean => currentRevision(request) !== request.revision;
+    const isStale = (): boolean => currentRevision() !== request.revision;
     return {
-      request,
-      response,
-      changes,
+      ...structuredClone({ request, response, changes }),
       isStale,
+      revise(feature, after) {
+        if (!changes.some((change) => change.feature === feature)) {
+          throw new GridAssistantError('INVALID_REVISION', 'Only proposed features can be edited.');
+        }
+        const output = validateProviderGridOutput(request, {
+          ...response.output,
+          gridState: { ...response.output.gridState, [feature]: structuredClone(after) },
+          explanation: 'Edited proposal. Review the changes before applying.',
+        });
+        if (!output.ok) throw new GridAssistantError('INVALID_REVISION', 'Invalid edit for this grid.', output.issues);
+        return proposal(request, { ...response, output: output.value }, signal);
+      },
       apply(): GridApplyResult {
+        signal?.throwIfAborted();
         if (isStale()) throw new GridAssistantError('STALE_GRID', 'ai-client: the grid changed while the command was running');
         const included = new Set(includedFeatures(request.gridSchema));
         const ignored = new Set<GridStateKey>(response.output.propertiesToIgnore);
@@ -196,13 +254,13 @@ export function createGridAssistant(options: GridAssistantOptions): GridAssistan
         }
         const orderedIgnored = GRID_STATE_KEYS.filter((key) => ignored.has(key));
         options.api.setState(state as GridState, orderedIgnored as GridStateKey[]);
-        return { applied: true, ignored: orderedIgnored, changes };
+        return { applied: true, ignored: orderedIgnored, changes: structuredClone(changes) };
       },
     };
   }
 
   return {
-    prepare,
+    prepare: (command) => prepare(command).request,
     run,
     async execute(command, runOptions) {
       return (await run(command, runOptions)).apply();

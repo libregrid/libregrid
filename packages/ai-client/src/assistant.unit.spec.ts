@@ -104,6 +104,27 @@ describe('createGridAssistant', () => {
     expect(ignored).not.toContain('sort');
   });
 
+  it('revalidates immutable edits and keeps stale, ignored-feature and cancellation guards', async () => {
+    const { api, mutate, setState } = harness();
+    const assistant = createGridAssistant({ api, transport: { send: async (request) => success(request) } });
+    const controller = new AbortController();
+    const original = await assistant.run('sort sales', { signal: controller.signal });
+    expect(() => original.revise('columnVisibility', { hiddenColIds: ['notes'] })).toThrow(/Only proposed/);
+    expect(() => original.revise('sort', { sortModel: [{ colId: 'notes', sort: 'asc' }] })).toThrow(/Invalid edit/);
+    const next = { sortModel: [{ colId: 'sales', sort: 'asc' }] };
+    const edited = original.revise('sort', next);
+    next.sortModel[0]!.sort = 'desc';
+    expect(edited.revise('sort', null).changes).toEqual([]);
+    edited.apply();
+    expect(setState.mock.calls[0]![0].sort.sortModel[0].sort).toBe('asc');
+    original.apply();
+    expect(setState.mock.calls[1]![0].sort.sortModel[0].sort).toBe('desc');
+    mutate({ sort: { sortModel: [{ colId: 'sales', sort: 'asc' }] } });
+    expect(() => edited.apply()).toThrow(/grid changed/);
+    controller.abort();
+    expect(() => edited.apply()).toThrow(/abort/i);
+  });
+
   it('refuses to apply after any schema/state revision change', async () => {
     const { api, mutate } = harness();
     const assistant = createGridAssistant({ api, transport: { send: async (request) => success(request) } });
@@ -171,6 +192,32 @@ describe('createGridAssistant', () => {
         selectableFilters: { sales: 1 },
       },
     }, expect.any(Array));
+  });
+
+  it('keeps a validated copy isolated from changes in review objects', async () => {
+    const { api, setState } = harness();
+    const assistant = createGridAssistant({ api, transport: { send: async request => success(request) } });
+    const proposal = await assistant.run('sort sales');
+    proposal.response.output.gridState.sort = { sortModel: [] };
+    proposal.response.output.propertiesToIgnore.push('sort');
+    proposal.request.currentState.sort = { extra: true };
+    proposal.apply();
+    expect(setState.mock.calls[0]?.[0]).toEqual({ sort: { sortModel: [{ colId: 'sales', sort: 'desc' }] } });
+  });
+
+  it('blocks application after cancellation or a context change', async () => {
+    const { api, setState } = harness();
+    let region = 'Europe';
+    const assistant = createGridAssistant({ api, context: () => ({ facts: { region } }), transport: { send: async request => success(request) } });
+    const controller = new AbortController();
+    const proposal = await assistant.run('sort sales', { signal: controller.signal });
+    region = 'Asia';
+    expect(proposal.isStale()).toBe(true);
+    expect(() => proposal.apply()).toThrowError(/grid changed/);
+    region = 'Europe';
+    controller.abort();
+    expect(() => proposal.apply()).toThrow();
+    expect(setState).not.toHaveBeenCalled();
   });
 
   it('rejects malformed or cross-request gateway responses before creating a proposal', async () => {

@@ -35,3 +35,26 @@ describe('Node gateway server', () => {
     });
   });
 });
+
+it('aborts the handler signal when a client disconnects during a command', async () => {
+  let started!: () => void;
+  let aborted!: () => void;
+  const ready = new Promise<void>(resolve => { started = resolve; });
+  const closed = new Promise<void>(resolve => { aborted = resolve; });
+  server = createNodeGatewayServer({ handler: async request => {
+    request.signal.addEventListener('abort', () => aborted(), { once:true });
+    started();
+    await closed;
+    return new Response(null);
+  } });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const controller = new AbortController();
+  const pending = fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/grid-command`, {
+    method: 'POST', body: '{}', signal: controller.signal,
+  });
+  await ready;
+  controller.abort();
+  await expect(pending).rejects.toHaveProperty('name', 'AbortError');
+  await closed;
+});

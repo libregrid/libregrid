@@ -13,3 +13,5 @@ export {
   type ProviderFailureCode,
 } from './provider';
 export { VERSION } from './version';
+export { createSystemOneProvider, type DecisionEngine, type DecisionMetrics, type DecisionQuestion, type SystemOneOptions } from './systemOne/engine';
+export { createOpenRouterJevEngine, type OpenRouterJevOptions } from './systemOne/openRouter';

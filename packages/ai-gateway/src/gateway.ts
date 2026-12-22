@@ -9,7 +9,7 @@ import {
   type GridCommandRequest,
   type GridCommandSuccess,
 } from '@libregrid/ai-protocol';
-import { ModelProviderError, type GridModelProvider } from './provider';
+import { completeBeforeAbort, ModelProviderError, type GridModelProvider } from './provider';
 
 export interface GatewayLogEvent {
   event: 'completed' | 'failed' | 'rejected';
@@ -105,24 +105,6 @@ function providerFailure(error: ModelProviderError): { code: GridCommandErrorCod
   return { code: 'PROVIDER_ERROR', status: 502 };
 }
 
-function completeBeforeAbort<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(new ModelProviderError('TIMEOUT', 'Provider timed out', true));
-  return new Promise<T>((resolve, reject) => {
-    const aborted = (): void => reject(new ModelProviderError('TIMEOUT', 'Provider timed out', true));
-    signal.addEventListener('abort', aborted, { once: true });
-    operation.then(
-      (value) => {
-        signal.removeEventListener('abort', aborted);
-        resolve(value);
-      },
-      (error: unknown) => {
-        signal.removeEventListener('abort', aborted);
-        reject(error);
-      },
-    );
-  });
-}
-
 export function createGridCommandHandler(options: GridCommandGatewayOptions): (request: Request) => Promise<Response> {
   const maxBodyBytes = options.maxBodyBytes ?? 512 * 1024;
   const timeoutMs = options.timeoutMs ?? 30_000;
@@ -154,6 +136,7 @@ export function createGridCommandHandler(options: GridCommandGatewayOptions): (r
     const timeout = timeoutSignal(httpRequest.signal, timeoutMs);
     try {
       const providerResult = await completeBeforeAbort(options.provider.complete({
+        gridCommand: request,
         prompt: buildProviderPrompt(request),
         outputSchema: buildProviderOutputSchema(request.gridSchema),
         signal: timeout.signal,
@@ -171,8 +154,8 @@ export function createGridCommandHandler(options: GridCommandGatewayOptions): (r
         status: 'ok',
         output: output.value,
         provider: {
-          service: options.provider.service,
-          model: options.provider.model,
+          service: providerResult.provider?.service ?? options.provider.service,
+          model: providerResult.provider?.model ?? options.provider.model,
           providerRequestId: providerResult.providerRequestId,
           latencyMs: performance.now() - started,
         },

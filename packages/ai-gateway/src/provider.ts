@@ -1,4 +1,4 @@
-import type { JsonSchema, ProviderGridOutput, ProviderPrompt } from '@libregrid/ai-protocol';
+import type { GridCommandRequest, JsonSchema, ProviderGridOutput, ProviderPrompt } from '@libregrid/ai-protocol';
 
 export type ProviderFailureCode =
   | 'MODEL_REFUSAL'
@@ -8,12 +8,16 @@ export type ProviderFailureCode =
   | 'INVALID_PROVIDER_OUTPUT';
 
 export interface ModelProviderRequest {
+  /** Validated source for decision providers that build their own questions. */
+  gridCommand?: GridCommandRequest;
   prompt: ProviderPrompt;
   outputSchema: JsonSchema;
   signal: AbortSignal;
 }
 
 export interface ModelProviderResult {
+  /** Actual provider used when a composite provider delegates. */
+  provider?: Pick<GridModelProvider, 'service' | 'model'>;
   output: ProviderGridOutput | unknown;
   providerRequestId: string | null;
 }
@@ -36,4 +40,22 @@ export class ModelProviderError extends Error {
     super(message);
     this.name = 'ModelProviderError';
   }
+}
+
+export function completeBeforeAbort<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(new ModelProviderError('TIMEOUT', 'Provider timed out', true));
+  return new Promise<T>((resolve, reject) => {
+    const aborted = (): void => reject(new ModelProviderError('TIMEOUT', 'Provider timed out', true));
+    signal.addEventListener('abort', aborted, { once: true });
+    operation.then(
+      (value) => {
+        signal.removeEventListener('abort', aborted);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', aborted);
+        reject(error);
+      },
+    );
+  });
 }

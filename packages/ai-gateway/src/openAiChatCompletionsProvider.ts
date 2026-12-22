@@ -8,6 +8,9 @@ export interface OpenAiChatCompletionsProviderOptions {
   fetch?: typeof globalThis.fetch;
   /** Ask OpenRouter to route only to endpoints that support every supplied parameter. */
   requireParameters?: boolean;
+  /** OpenRouter reasoning switch. Omit for the model's default behavior. */
+  reasoningEnabled?: boolean;
+  temperature?: number;
   /** OpenRouter attribution header. */
   referer?: string;
   /** OpenRouter attribution header. */
@@ -74,6 +77,8 @@ function requestBody(
         schema,
       },
     },
+    ...(options.reasoningEnabled !== undefined ? { reasoning: { enabled: options.reasoningEnabled } } : {}),
+    ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
     ...(options.requireParameters ? { provider: { require_parameters: true } } : {}),
   };
 }
