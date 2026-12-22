@@ -1,5 +1,14 @@
 # @libregrid/filters-tool-panel
 
+## 2.0.0
+
+### Patch Changes
+
+- Updated dependencies [d7a56d3]
+  - @libregrid/core@2.0.0
+  - @libregrid/set-filter@2.0.0
+  - @libregrid/side-bar@2.0.0
+
 ## 1.4.0
 
 ### Minor Changes
