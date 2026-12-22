@@ -1,6 +1,6 @@
 {
   "name": "@libregrid/toolbar",
-  "version": "1.4.0",
+  "version": "2.0.0",
   "description": "Quick Access Toolbar for AG Grid Community — part of LibreGrid",
   "keywords": [
     "libregrid",
@@ -24,7 +24,7 @@
     "ag-grid-community": ">=37.0.0 <38"
   },
   "dependencies": {
-    "@libregrid/core": "^1.4.0"
+    "@libregrid/core": "^2.0.0"
   },
   "files": [
     "dist",
