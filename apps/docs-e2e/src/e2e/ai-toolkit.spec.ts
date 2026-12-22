@@ -30,7 +30,7 @@ test.describe('AI Toolkit BYOM workbench', () => {
     await expect(page.getByTestId('ai-toolkit-grid').locator('.ag-cell[col-id="order"]')).toHaveCount(3);
   });
 
-  test('shows the exact system prompt, live request, and strict output envelope when review is on', async ({ page }) => {
+  test('shows the base system prompt, live request, and strict output envelope when review is on', async ({ page }) => {
     await page.getByTestId('ai-show-review').click();
     await page.getByRole('button', { name: SUGGESTION }).click();
     await expect(page.getByTestId('ai-proposal')).toBeVisible();
@@ -97,7 +97,7 @@ test.describe('AI Toolkit BYOM workbench', () => {
     await expect(page.getByTestId('ai-apply-query')).toBeEnabled();
   });
 
-  test('shows a clear error banner when the gateway request fails', async ({ page }) => {
+  test('shows a clear retry message when the Turnstile script fails to load', async ({ page }) => {
     // HTTP mode with Turnstile blocked: the request fails before the network
     // call and the page must surface it instead of hanging.
     await page.route('https://challenges.cloudflare.com/**', (route) => route.abort());
@@ -105,7 +105,7 @@ test.describe('AI Toolkit BYOM workbench', () => {
     await expect(page.locator('.ag-root-wrapper')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('ai-apply-query').click();
     await expect(page.getByTestId('ai-error')).toBeVisible();
-    await expect(page.getByTestId('ai-error')).toContainText('Turnstile');
+    await expect(page.getByTestId('ai-error')).toContainText('Cloudflare verification could not load. Check your connection and try again.');
     await expect(page.getByTestId('ai-spinner')).toHaveCount(0);
   });
 
@@ -148,4 +148,49 @@ test.describe('AI Toolkit accessibility', () => {
       expect(results.violations).toEqual([]);
     });
   }
+});
+
+test('shows interactive verification, fails closed and uses a fresh token on retry', async ({ page }) => {
+  // Stub both ends. No token or demo data leaves the browser during this check.
+  const tokens: string[] = [];
+  await page.route('**/v1/grid-command', async (route) => {
+    tokens.push(route.request().headers()['x-turnstile-token'] ?? '');
+    await route.fulfill({ status: 401, json: {} });
+  });
+  await page.route('https://challenges.cloudflare.com/turnstile/**', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `
+      let attempt = 0, host, options;
+      window.turnstile = {
+        render(container, settings) {
+          host = container;
+          options = settings;
+          return String(++attempt);
+        },
+        execute(id) {
+          const button = document.createElement('button');
+          button.textContent = 'Verify ' + id;
+          button.onclick = () => id === '1'
+            ? options['timeout-callback']()
+            : options.callback('sample-' + id);
+          host.appendChild(button);
+          options['before-interactive-callback']();
+        },
+        remove() { host.replaceChildren(); }
+      };`,
+  }));
+  await page.goto('/ai-toolkit');
+  await expect(page.locator('.ag-root-wrapper')).toBeVisible();
+  const run = page.getByTestId('ai-apply-query');
+  await run.click();
+  await expect(page.getByTestId('ai-turnstile')).toBeVisible();
+  await expect(page.getByTestId('ai-status')).toContainText('Complete the Cloudflare check');
+  await page.getByRole('button', { name: 'Verify 1' }).click();
+  await expect(page.getByText(/verification timed out/)).toBeVisible();
+  await expect(run).toBeEnabled();
+  expect(tokens).toEqual([]);
+  await run.click();
+  await page.getByRole('button', { name: 'Verify 2' }).click();
+  await expect(run).toBeEnabled();
+  expect(tokens).toEqual(['sample-2']);
 });

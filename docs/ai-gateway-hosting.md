@@ -21,7 +21,7 @@ package directory.
 Build from the repository root with `cloudbuild.yaml`:
 
 ```sh
-gcloud builds submit \
+gcloud builds submit --billing-project=libregrid \
   --project=libregrid \
   --config=cloudbuild.yaml \
   --substitutions=_IMAGE=us-central1-docker.pkg.dev/libregrid/libregrid/ai-gateway:v1 \
@@ -48,7 +48,7 @@ build artifacts. Worse, it could ship a secret file that Git ignores but
 ```sh
 gcloud run deploy libregrid-ai-gateway \
   --project=libregrid \
-  --image=us-central1-docker.pkg.dev/libregrid/libregrid/ai-gateway:timeout-20260826 \
+  --image=us-central1-docker.pkg.dev/libregrid/libregrid/ai-gateway:v1 \
   --region=us-central1 \
   --service-account=libregrid-ai-gateway@libregrid.iam.gserviceaccount.com \
   --allow-unauthenticated \
@@ -56,7 +56,7 @@ gcloud run deploy libregrid-ai-gateway \
   --max-instances=3 \
   --concurrency=20 \
   --timeout=60s \
-  --set-env-vars='^@^AI_PROVIDER=openai-chat@OPENAI_BASE_URL=https://openrouter.ai/api/v1@OPENAI_MODEL=nvidia/nemotron-3-super-120b-a12b:free@OPENROUTER_REQUIRE_PARAMETERS=true@HOST=0.0.0.0@GATEWAY_TIMEOUT_MS=50000@OPENROUTER_REFERER=https://libregrid.dev@OPENROUTER_TITLE=LibreGrid Docs@TURNSTILE_HOSTNAMES=libregrid.dev,libregrid.web.app,libregrid.firebaseapp.com,libregrid--preview-g04ztv7z.web.app' \
+  --set-env-vars='^@^AI_PROVIDER=openai-chat@OPENAI_BASE_URL=https://openrouter.ai/api/v1@OPENAI_MODEL=nvidia/nemotron-3.5-super-vl:free@OPENROUTER_REQUIRE_PARAMETERS=true@HOST=0.0.0.0@GATEWAY_TIMEOUT_MS=50000@OPENROUTER_REFERER=https://libregrid.dev@OPENROUTER_TITLE=LibreGrid Docs@TURNSTILE_HOSTNAMES=libregrid.dev,libregrid.web.app,libregrid.firebaseapp.com,libregrid--preview-g04ztv7z.web.app' \
   --set-secrets=OPENAI_API_KEY=libregrid-openrouter-key:latest,TURNSTILE_SECRET_KEY=libregrid-turnstile-secret:latest
 ```
 
@@ -110,19 +110,35 @@ gcloud secrets add-iam-policy-binding libregrid-turnstile-secret \
   --role="roles/secretmanager.secretAccessor"
 ```
 
-### Current deployment state
+### Changing the hosted model
 
-Revision `libregrid-ai-gateway-00009-glb` serves the real OpenRouter key and the
-Turnstile secret from Secret Manager through the dedicated runtime identity.
-The guard is enabled, and `GATEWAY_TIMEOUT_MS=50000` leaves ten seconds beneath
-Cloud Run's 60-second request timeout. Tokenless requests return 401 both on the
-Cloud Run URL and through the Firebase same-origin rewrite; `/health` remains
-public and returns 200.
+The public docs use `openai-chat` with OpenRouter’s
+[Nemotron 3.5 Super VL Free](https://openrouter.ai/nvidia/nemotron-3.5-super-vl:free).
+The server disables reasoning for this model and adds numeric filter guidance.
+The 50-second provider timeout leaves ten seconds under Cloud Run’s timeout.
+The public demo has no Jev or paid fallback. Check the exact model ID and
+pricing against the [model catalog](https://openrouter.ai/api/v1/models)
+before switching. Removing `:free` selects a different billing option.
 
-The docs bundle containing public site key `0x4AAAAAAEcZNv1LedOXTzSk` is on the
-`preview` Hosting channel only. Production Hosting remains untouched. The
-Cloud Run allowlist intentionally contains public docs hostnames only, while
-the widget itself also permits localhost for local browser development.
+Change only the intended Cloud Run model variable and image. Preserve the
+secret bindings, hostname allowlist, runtime identity and scaling limits.
+Stage a tagged revision with no production traffic, check `/health` for 200
+and confirm a tokenless POST to `/v1/grid-command` returns 401 before
+moving traffic. Repeat the tokenless check through Firebase Hosting after
+promotion. Verify a built-in suggestion in a regular browser on an allowed
+hostname.
+
+[Turnstile server validation](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
+checks the token, action and hostname before the gateway contacts OpenRouter.
+The [interaction-only widget](https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/)
+appears above the query controls if the visitor needs to complete a challenge.
+A failed script load or an unanswered challenge ends the command before any
+gateway call. The next attempt creates a fresh widget.
+
+Changing a server-side model ID keeps those checks intact. When adding a new
+preview hostname, review both the Cloudflare widget and `TURNSTILE_HOSTNAMES`.
+A 403 during a Cloud Build source upload is a separate Google Cloud permissions
+or quota-project issue. Check the project and billing project on that command.
 
 ## Roll back
 
@@ -136,15 +152,15 @@ gcloud run services update-traffic libregrid-ai-gateway \
 
 ## Cost control
 
-The service holds a provider key slot, so cap the blast radius:
+Turnstile reduces automated abuse. An accepted request can still use provider
+capacity. Use a dedicated OpenRouter key with a spending limit and review
+usage. If enabling Jev with a chat fallback on another deployment, budget
+for up to two provider calls per command. Apply a request rate limit before
+the gateway when enabling paid traffic.
 
-- `--min-instances 0` lets the service scale to zero. An idle demo costs
-  nothing.
-- `--max-instances 3` and `--concurrency 20` cap the burst.
-- Set a Google Cloud billing budget alert on the project.
-- Review OpenRouter usage weekly for the first month after launch.
-
-Open action B5 tracks this.
+Cloud Run scales to zero when idle. The maximum of three instances and
+concurrency of 20 bound simultaneous work. They do not cap cumulative
+spending. Keep Google Cloud budget alerts in place.
 
 ## Health
 

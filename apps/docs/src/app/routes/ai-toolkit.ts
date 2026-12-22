@@ -1,5 +1,5 @@
 import { DocsDemoComponent } from '../docs/docs-demo';
-import { ChangeDetectionStrategy, Component, inject, signal, viewChild, type ElementRef, type Signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal, viewChild, type ElementRef, type Signal } from '@angular/core';
 import { AgGridAngular } from 'ag-grid-angular';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -124,7 +124,7 @@ await listenNodeGateway({ handler, port: 8787 }); // POST /v1/grid-command · GE
     label: 'Jev and chat fallback',
     language: 'bash',
     filename: 'gateway.env',
-    description: 'Experimental OpenRouter setup. Set OPENROUTER_API_KEY in your server secret manager. Jev handles supported commands first. Remove JEV_FALLBACK_MODEL to disable chat. A fallback can send the request to a second model and incur extra cost.',
+    description: 'Experimental OpenRouter setup. Set OPENROUTER_API_KEY in your server secret manager. Jev handles supported commands first. Remove JEV_FALLBACK_MODEL to disable chat. A fallback can send the request to a second model and incur extra cost. Set the platform timeout above the gateway timeout.',
     code: `AI_PROVIDER=openrouter-jev
 JEV_MODEL=typesafe/jev-1.16
 JEV_MIN_CONFIDENCE=0.8
@@ -154,7 +154,7 @@ npx libregrid-ai-conformance https://your-api.example/v1/grid-command`,
 const DEMO_STEPS: readonly DocsDemoStep[] = [
   { icon: 'auto_awesome', title: 'Apply a query', instruction: 'Pick a demo query or type a request such as “Group by region and total the sales amount”, then press Apply Query.', expected: 'Validated changes are applied straight to the grid.' },
   { icon: 'rule', title: 'Review before applying', instruction: 'Turn on “Show request and validate”, run a query, read each suggested change, then choose Apply or Discard.', expected: 'Only Apply touches the grid; Discard leaves the state exactly as it was.' },
-  { icon: 'manage_search', title: 'Inspect the request', instruction: 'With “Show request and validate” on, expand each section under the suggested changes.', expected: 'You see the exact system prompt, the request, the output schema, the response, and the validation report.' },
+  { icon: 'manage_search', title: 'Inspect the request', instruction: 'With “Show request and validate” on, expand each section under the suggested changes.', expected: 'You see the base system prompt, the request, the output schema, the response, and the validation report.' },
 ];
 
 const CLIENT_RESPONSIBILITIES: readonly DocsBoundaryResponsibility[] = [
@@ -165,7 +165,7 @@ const CLIENT_RESPONSIBILITIES: readonly DocsBoundaryResponsibility[] = [
 
 const BACKEND_RESPONSIBILITIES: readonly DocsBoundaryResponsibility[] = [
   { title: 'Authenticate every request', description: 'Use your reverse proxy and session, or the handler’s authorize hook, before the provider is called.' },
-  { title: 'Own model and cost policy', description: 'Requests cannot select a model, so your configured provider is both allowlist and budget control.' },
+  { title: 'Own model and cost policy', description: 'Choose models on the server. Set a spending limit on the provider key and rate-limit requests. One command can invoke both Jev and its fallback.' },
   { title: 'Log metadata only', description: 'Persist request IDs, results, and latency; never commands, schemas, state payloads, authorization values, or keys.' },
 ];
 
@@ -333,7 +333,7 @@ declare global {
     turnstile?: {
       render(container: HTMLElement, options: Record<string, unknown>): string;
       execute(widgetId: string): void;
-      reset(widgetId: string): void;
+      remove(widgetId: string): void;
     };
   }
 }
@@ -350,8 +350,18 @@ function loadTurnstile(): Promise<void> {
     const script = document.createElement('script');
     script.src = TURNSTILE_SCRIPT;
     script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error('Turnstile did not load'));
+    const failed = () => {
+      clearTimeout(timer);
+      script.remove();
+      turnstileScript = undefined;
+      reject(new Error('Cloudflare verification could not load. Check your connection and try again.'));
+    };
+    const timer = setTimeout(failed, 15_000);
+    script.onload = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    script.onerror = failed;
     document.head.append(script);
   });
   return turnstileScript;
@@ -403,12 +413,7 @@ function loadTurnstile(): Promise<void> {
       color: inherit;
       font: inherit;
     }
-    .lgr-ai-turnstile-host {
-      position: absolute;
-      width: 0;
-      height: 0;
-      overflow: hidden;
-    }
+    .lgr-ai-turnstile-host:empty { display: none; }
     .lgr-ai-label { margin: 0 0 6px; font-size: 0.9rem; font-weight: 600; }
     .lgr-ai-chips, .lgr-ai-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .lgr-ai-query-actions { align-items: center; margin: 0; }
@@ -493,7 +498,6 @@ function loadTurnstile(): Promise<void> {
         <lgr-docs-demo demoId="ai-toolkit-grid">
 <div class="lgr-ai-workbench">
           <div class="lgr-ai-controls">
-            <div #turnstileHost class="lgr-ai-turnstile-host" data-testid="ai-turnstile"></div>
             <input
               class="lgr-ai-input"
               data-testid="ai-prompt"
@@ -513,6 +517,7 @@ function loadTurnstile(): Promise<void> {
             data-testid="ai-toolkit-grid"
           />
 
+          <div #turnstileHost class="lgr-ai-turnstile-host" data-testid="ai-turnstile"></div>
           <div class="lgr-ai-actions lgr-ai-query-actions">
             <button mat-flat-button color="primary" type="button" data-testid="ai-apply-query" [disabled]="busy() || !prompt().trim()" (click)="applyQuery(prompt())">
               Apply Query
@@ -556,7 +561,7 @@ function loadTurnstile(): Promise<void> {
               <section class="lgr-ai-inspector" #inspectorHost data-testid="ai-inspector">
                 <h3>What's sent to the server and back</h3>
                 <details open>
-                  <summary>System prompt</summary>
+                  <summary>Base system prompt</summary>
                   <pre class="lgr-ai-code" data-testid="ai-system-prompt" tabindex="0">{{ view.systemPrompt }}</pre>
                 </details>
                 <details>
@@ -667,53 +672,51 @@ export class AiToolkitDemo {
 
   private readonly turnstileHost = viewChild<ElementRef<HTMLElement>>('turnstileHost');
   private readonly proposalHost = viewChild<ElementRef<HTMLElement>>('proposalHost');
-  private turnstileWidget: string | undefined;
-  private turnstilePending: { resolve: (token: string) => void; reject: (error: Error) => void } | undefined;
+  private readonly destroyRef = inject(DestroyRef);
 
   private async turnstileToken(): Promise<string> {
+    this.status.set('Verifying your request…');
     await loadTurnstile();
     const api = window.turnstile;
     const host = this.turnstileHost()?.nativeElement;
-    if (!api || !host) throw new Error('Turnstile is not available');
+    if (!api || !host || this.destroyRef.destroyed) throw new Error('Turnstile is not available');
 
-    // Turnstile tokens are single-use: a call arriving while another is still
-    // outstanding must not wait behind it forever, so it displaces the older
-    // request instead.
-    if (this.turnstilePending) {
-      const displaced = this.turnstilePending;
-      this.turnstilePending = undefined;
-      displaced.reject(new Error('Turnstile verification was superseded by a new request'));
-    }
-
-    return new Promise<string>((resolve, reject) => {
-      this.turnstilePending = { resolve, reject };
-
-      if (this.turnstileWidget === undefined) {
-        // Render exactly once. The callbacks read the mutable pending-deferred
-        // above so every later call — which reuses this same widget — resolves
-        // or rejects whichever promise is outstanding at the time.
-        this.turnstileWidget = api.render(host, {
+    // Each submission owns a single-use widget. A late callback from a timed
+    // out challenge can never authorize a subsequent command.
+    let widget: string | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let unregister: (() => void) | undefined;
+    try {
+      const token = await new Promise<string>((resolve, reject) => {
+        const timedOut = () => reject(new Error('Cloudflare verification timed out. Please try again.'));
+        timer = setTimeout(timedOut, 90_000);
+        unregister = this.destroyRef.onDestroy(() => reject(new Error('Verification cancelled')));
+        widget = api.render(host, {
           sitekey: TURNSTILE_SITE_KEY,
           action: 'grid_command',
           execution: 'execute',
           appearance: 'interaction-only',
-          callback: (token: string) => {
-            const pending = this.turnstilePending;
-            this.turnstilePending = undefined;
-            pending?.resolve(token);
+          size: (host.parentElement?.clientWidth ?? 0) < 300 ? 'compact' : 'normal',
+          retry: 'never',
+          'refresh-timeout': 'never',
+          'before-interactive-callback': () => {
+            this.status.set('Complete the Cloudflare check above to run your query.');
+            host.scrollIntoView({ block: 'nearest' });
           },
-          'error-callback': () => {
-            const pending = this.turnstilePending;
-            this.turnstilePending = undefined;
-            pending?.reject(new Error('Turnstile verification failed'));
-          },
+          callback: resolve,
+          'timeout-callback': timedOut,
+          'expired-callback': timedOut,
+          'error-callback': () => reject(new Error('Cloudflare verification failed. Please try again.')),
         });
-        api.execute(this.turnstileWidget);
-      } else {
-        api.reset(this.turnstileWidget);
-        api.execute(this.turnstileWidget);
-      }
-    });
+        api.execute(widget);
+      });
+      this.status.set('Running your query…');
+      return token;
+    } finally {
+      clearTimeout(timer);
+      unregister?.();
+      if (widget !== undefined) api.remove(widget);
+    }
   }
 
   private columnDefs(): ColDef<SaleRow>[] {
