@@ -1,5 +1,13 @@
 # @libregrid/clipboard
 
+## 2.0.1
+
+### Patch Changes
+
+- @libregrid/cell-selection@2.0.1
+  - @libregrid/core@2.0.1
+  - @libregrid/menu@2.0.1
+
 ## 2.0.0
 
 ### Patch Changes

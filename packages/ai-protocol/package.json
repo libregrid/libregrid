@@ -1,6 +1,6 @@
 {
   "name": "@libregrid/ai-protocol",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Language-neutral AI wire contract for AG Grid Community — part of LibreGrid",
   "keywords": ["libregrid", "ag-grid", "ai", "byom", "openapi"],
   "homepage": "https://github.com/libregrid/libregrid#readme",

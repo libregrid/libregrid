@@ -1,5 +1,12 @@
 # @libregrid/ai-gateway
 
+## 2.0.1
+
+### Patch Changes
+
+- 629621d: Reduce latency and clarify numeric filter comparisons for OpenRouter's free Nemotron 3.5 Super VL in the gateway CLI and Jev fallback.
+- @libregrid/ai-protocol@2.0.1
+
 ## 2.0.0
 
 ### Minor Changes

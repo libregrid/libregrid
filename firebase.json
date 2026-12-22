@@ -45,6 +45,10 @@
         }
       },
       {
+        "source": "/versions/2.0.0{,/**}",
+        "destination": "/versions/2.0.0/index.html"
+      },
+      {
         "source": "/versions/1.4.0{,/**}",
         "destination": "/versions/1.4.0/index.html"
       },

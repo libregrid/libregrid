@@ -1,5 +1,13 @@
 # @libregrid/server-side-row-model
 
+## 2.0.1
+
+### Patch Changes
+
+- @libregrid/core@2.0.1
+  - @libregrid/pivot@2.0.1
+  - @libregrid/row-grouping@2.0.1
+
 ## 2.0.0
 
 ### Patch Changes
