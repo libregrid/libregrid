@@ -45,7 +45,13 @@ build artifacts. Worse, it could ship a secret file that Git ignores but
 
 ## Deploy
 
+Choose a numeric Secret Manager version for the provider key. Verify the
+monthly cap first as described under [Cost control](#cost-control). Use the
+existing Turnstile allowlist for the current deployment. The example below
+lists only the production domains.
+
 ```sh
+: "${OPENROUTER_KEY_VERSION:?Set the verified numeric secret version}"
 gcloud run deploy libregrid-ai-gateway \
   --project=libregrid \
   --image=us-central1-docker.pkg.dev/libregrid/libregrid/ai-gateway:v1 \
@@ -56,8 +62,8 @@ gcloud run deploy libregrid-ai-gateway \
   --max-instances=3 \
   --concurrency=20 \
   --timeout=60s \
-  --set-env-vars='^@^AI_PROVIDER=openai-chat@OPENAI_BASE_URL=https://openrouter.ai/api/v1@OPENAI_MODEL=nvidia/nemotron-3.5-super-vl:free@OPENROUTER_REQUIRE_PARAMETERS=true@HOST=0.0.0.0@GATEWAY_TIMEOUT_MS=50000@OPENROUTER_REFERER=https://libregrid.dev@OPENROUTER_TITLE=LibreGrid Docs@TURNSTILE_HOSTNAMES=libregrid.dev,libregrid.web.app,libregrid.firebaseapp.com,libregrid--preview-g04ztv7z.web.app' \
-  --set-secrets=OPENAI_API_KEY=libregrid-openrouter-key:latest,TURNSTILE_SECRET_KEY=libregrid-turnstile-secret:latest
+  --set-env-vars='^@^AI_PROVIDER=openrouter-jev@JEV_MODEL=typesafe/jev-1.16@JEV_MIN_CONFIDENCE=0.8@JEV_FALLBACK_MODEL=nvidia/nemotron-3.5-super-vl:free@HOST=0.0.0.0@GATEWAY_TIMEOUT_MS=50000@TURNSTILE_HOSTNAMES=libregrid.dev,libregrid.web.app,libregrid.firebaseapp.com' \
+  --set-secrets="OPENROUTER_API_KEY=libregrid-openrouter-key:${OPENROUTER_KEY_VERSION},TURNSTILE_SECRET_KEY=libregrid-turnstile-secret:latest"
 ```
 
 `--service-account` is required. Without it Cloud Run uses the default compute
@@ -112,13 +118,21 @@ gcloud secrets add-iam-policy-binding libregrid-turnstile-secret \
 
 ### Changing the hosted model
 
-The public docs use `openai-chat` with OpenRouter’s
+The public docs use `openrouter-jev` with [Jev 1.16](https://openrouter.ai/typesafe/jev-1.16).
+The gateway accepts a decision when it covers the entire command and every
+answer meets the 0.8 confidence threshold. It allows eight seconds for Jev
+within a shared 50-second deadline, leaving ten seconds under Cloud Run’s
+timeout. Unsupported commands, low confidence or transient failures can
+trigger a single call to
 [Nemotron 3.5 Super VL Free](https://openrouter.ai/nvidia/nemotron-3.5-super-vl:free).
-The server disables reasoning for this model and adds numeric filter guidance.
-The 50-second provider timeout leaves ten seconds under Cloud Run’s timeout.
-The public demo has no Jev or paid fallback. Check the exact model ID and
-pricing against the [model catalog](https://openrouter.ai/api/v1/models)
-before switching. Removing `:free` selects a different billing option.
+Keep the `:free` suffix. Invalid answers and credential failures fail closed.
+
+To smoke-test both paths, reset the grid between requests. Try “Sort by sales
+amount, highest first” and then “Show sales above 5 thousand dollars”.
+The latter uses unsupported number syntax, so the gateway asks chat directly.
+The browser shows the validated response’s model and gateway time. The
+counter includes validated proposals, even if discarded, and clears on
+navigation away from the page. Historical demos stay local.
 
 Change only the intended Cloud Run model variable and image. Preserve the
 secret bindings, hostname allowlist, runtime identity and scaling limits.
@@ -152,11 +166,20 @@ gcloud run services update-traffic libregrid-ai-gateway \
 
 ## Cost control
 
-Turnstile reduces automated abuse. An accepted request can still use provider
-capacity. Use a dedicated OpenRouter key with a spending limit and review
-usage. If enabling Jev with a chat fallback on another deployment, budget
-for up to two provider calls per command. Apply a request rate limit before
-the gateway when enabling paid traffic.
+The demo uses a **$5 monthly OpenRouter key limit**. Confirm
+`limit`, `limit_reset` and `limit_remaining` using the
+[current key endpoint](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-key)
+before switching key versions. Keep the key and authorization header out of
+logs. Pin the verified version in Cloud Run and repeat this check on rotation.
+Both providers use the same credential, so a blocked key may stop the demo
+even when a free model is configured. Turnstile reduces automated abuse.
+
+For the December 2026 example in the docs, each of the six sample commands
+ran independently on the initial sales grid. The first five `decision` log
+events reported `compiled` and a combined `costUsd` of 0.000210189. The sixth
+reported `fallback` with zero decision questions. This sample illustrates
+routing and is too small to predict customer spend or coverage. A fallback
+after an actual Jev call may still incur charges.
 
 Cloud Run scales to zero when idle. The maximum of three instances and
 concurrency of 20 bound simultaneous work. They do not cap cumulative
