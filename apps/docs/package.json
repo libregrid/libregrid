@@ -8,9 +8,10 @@
   "scripts": {
     "dev": "ng serve docs",
     "build": "ng build docs",
-    "hosting:serve": "npm run build && firebase emulators:start --only hosting",
-    "hosting:preview": "npm run build && firebase hosting:channel:deploy preview",
-    "hosting:deploy": "npm run build && firebase deploy --only hosting",
+    "hosting:build": "cd ../.. && node tools/docs-versions/build.mjs",
+    "hosting:serve": "npm run hosting:build && firebase emulators:start --only hosting",
+    "hosting:preview": "npm run hosting:build && firebase hosting:channel:deploy preview",
+    "hosting:deploy": "npm run hosting:build && firebase deploy --only hosting",
     "test": "echo \"(docs app has no unit tests; E2E arrives in Phase 1)\"",
     "check:examples": "cd ../.. && node tools/docs-examples/validate.mjs"
   },

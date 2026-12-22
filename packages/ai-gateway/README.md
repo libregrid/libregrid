@@ -29,6 +29,15 @@ Angular application. Use [`@libregrid/ai-client`](../ai-client/README.md) there.
 Choose the handler for an existing Node application, the CLI or container for
 a separate service, or the OpenAPI contract when implementing your own server.
 
+## Self-host a model
+
+The [self-hosting guide](https://libregrid.dev/ai-self-hosting) covers a private
+Chat Completions endpoint, local Ollama and the Responses API. Set the model
+ID, private base URL and credentials on the gateway. Test strict JSON Schema
+support with synthetic data before using a production grid. The
+`openrouter-jev` adapter and its optional chat fallback contact OpenRouter
+directly, even when `OPENAI_BASE_URL` points to an internal server.
+
 ## Run the included OpenAI gateway
 
 ```bash

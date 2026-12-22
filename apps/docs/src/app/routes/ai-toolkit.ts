@@ -1,5 +1,5 @@
 import { DocsDemoComponent } from '../docs/docs-demo';
-import { ChangeDetectionStrategy, Component, inject, signal, viewChild, type ElementRef, type Signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal, viewChild, type ElementRef, type Signal } from '@angular/core';
 import { AgGridAngular } from 'ag-grid-angular';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -48,7 +48,12 @@ const SUGGESTIONS = [
   'Sort by sales amount, highest first',
   'Hide the sales rep column',
   'Group by region and total the sales amount',
+  'Region is Asia Pacific',
+  'Show sales above 5 thousand dollars',
 ] as const;
+
+// The hosting archive adapter forces local responses in historical builds.
+const useMock = new URLSearchParams(window.location.search).get('mock') === '1';
 
 const ROWS: SaleRow[] = [
   { order: 'SO-1001', product: 'Atlas Router', amountUsd: 7_800, region: 'North America', category: 'Hardware', salesRep: 'Avery', closedDate: '2026-08-03' },
@@ -124,12 +129,12 @@ await listenNodeGateway({ handler, port: 8787 }); // POST /v1/grid-command · GE
     label: 'Jev and chat fallback',
     language: 'bash',
     filename: 'gateway.env',
-    description: 'Experimental OpenRouter setup. Set OPENROUTER_API_KEY in your server secret manager. Jev handles supported commands first. Remove JEV_FALLBACK_MODEL to disable chat. A fallback can send the request to a second model and incur extra cost.',
+    description: 'The live demo uses this experimental configuration. Set OPENROUTER_API_KEY in your server secret manager and cap spending on that key. Remove JEV_FALLBACK_MODEL for Jev alone. Set the platform timeout above the gateway timeout.',
     code: `AI_PROVIDER=openrouter-jev
 JEV_MODEL=typesafe/jev-1.16
 JEV_MIN_CONFIDENCE=0.8
 JEV_FALLBACK_MODEL=nvidia/nemotron-3.5-super-vl:free
-GATEWAY_TIMEOUT_MS=68000`,
+GATEWAY_TIMEOUT_MS=50000`,
   },
   {
     id: 'any-language',
@@ -154,7 +159,7 @@ npx libregrid-ai-conformance https://your-api.example/v1/grid-command`,
 const DEMO_STEPS: readonly DocsDemoStep[] = [
   { icon: 'auto_awesome', title: 'Apply a query', instruction: 'Pick a demo query or type a request such as “Group by region and total the sales amount”, then press Apply Query.', expected: 'Validated changes are applied straight to the grid.' },
   { icon: 'rule', title: 'Review before applying', instruction: 'Turn on “Show request and validate”, run a query, read each suggested change, then choose Apply or Discard.', expected: 'Only Apply touches the grid; Discard leaves the state exactly as it was.' },
-  { icon: 'manage_search', title: 'Inspect the request', instruction: 'With “Show request and validate” on, expand each section under the suggested changes.', expected: 'You see the exact system prompt, the request, the output schema, the response, and the validation report.' },
+  { icon: 'manage_search', title: 'Inspect the request', instruction: 'With “Show request and validate” on, expand each section under the suggested changes.', expected: 'You see the base system prompt, the request, the output schema, the response, and the validation report.' },
 ];
 
 const CLIENT_RESPONSIBILITIES: readonly DocsBoundaryResponsibility[] = [
@@ -165,7 +170,7 @@ const CLIENT_RESPONSIBILITIES: readonly DocsBoundaryResponsibility[] = [
 
 const BACKEND_RESPONSIBILITIES: readonly DocsBoundaryResponsibility[] = [
   { title: 'Authenticate every request', description: 'Use your reverse proxy and session, or the handler’s authorize hook, before the provider is called.' },
-  { title: 'Own model and cost policy', description: 'Requests cannot select a model, so your configured provider is both allowlist and budget control.' },
+  { title: 'Own model and cost policy', description: 'Choose models on the server. Set a spending limit on the provider key and rate-limit requests. One command can invoke both Jev and its fallback.' },
   { title: 'Log metadata only', description: 'Persist request IDs, results, and latency; never commands, schemas, state payloads, authorization values, or keys.' },
 ];
 
@@ -280,7 +285,17 @@ function deterministicOutput(request: GridCommandRequest): GridCommandSuccess {
     ignored.delete(feature);
   };
 
-  if (command.includes('over $5,000') || command.includes('over 5000')) {
+  if (command.includes('asia pacific')) {
+    const filterModel: JsonObject = Object.fromEntries(filterColumnIds(request).map((colId) => [colId, null]));
+    filterModel.region = { filterType: 'set', values: ['Asia Pacific'] };
+    applyFeature('filter', { filterModel, advancedFilterModel: null });
+    explanation = 'Show orders from Asia Pacific.';
+  } else if (command.includes('above 5 thousand')) {
+    const filterModel: JsonObject = Object.fromEntries(filterColumnIds(request).map((colId) => [colId, null]));
+    filterModel.amountUsd = { filterType: 'number', type: 'greaterThan', filter: 5000, filterTo: null };
+    applyFeature('filter', { filterModel, advancedFilterModel: null });
+    explanation = 'Filter sales above $5,000.';
+  } else if (command.includes('over $5,000') || command.includes('over 5000')) {
     const filterModel: JsonObject = Object.fromEntries(filterColumnIds(request).map((colId) => [colId, null]));
     filterModel.amountUsd = { filterType: 'number', type: 'greaterThan', filter: 5000, filterTo: null };
     filterModel.region = { filterType: 'set', values: ['North America'] };
@@ -333,7 +348,7 @@ declare global {
     turnstile?: {
       render(container: HTMLElement, options: Record<string, unknown>): string;
       execute(widgetId: string): void;
-      reset(widgetId: string): void;
+      remove(widgetId: string): void;
     };
   }
 }
@@ -350,8 +365,18 @@ function loadTurnstile(): Promise<void> {
     const script = document.createElement('script');
     script.src = TURNSTILE_SCRIPT;
     script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error('Turnstile did not load'));
+    const failed = () => {
+      clearTimeout(timer);
+      script.remove();
+      turnstileScript = undefined;
+      reject(new Error('Cloudflare verification could not load. Check your connection and try again.'));
+    };
+    const timer = setTimeout(failed, 15_000);
+    script.onload = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    script.onerror = failed;
     document.head.append(script);
   });
   return turnstileScript;
@@ -383,6 +408,25 @@ function loadTurnstile(): Promise<void> {
     .lgr-ai-architecture mat-card { padding: 16px; }
     .lgr-ai-architecture h3 { margin: 0 0 6px; }
     .lgr-ai-flow { color: light-dark(#55505a, #cbc4cf); font-size: 0.9rem; }
+    .lgr-ai-routing {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--mat-sys-surface-container);
+      color: var(--mat-sys-on-surface);
+      font-size: 0.875rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .lgr-ai-routing strong {
+      border-radius: 5px;
+      padding: 4px 8px;
+      color: var(--mat-sys-on-secondary-container);
+      background: var(--mat-sys-secondary-container);
+    }
+    .lgr-ai-count { margin-inline-start: auto; }
     .lgr-ai-workbench {
       display: grid;
       gap: 12px;
@@ -403,12 +447,7 @@ function loadTurnstile(): Promise<void> {
       color: inherit;
       font: inherit;
     }
-    .lgr-ai-turnstile-host {
-      position: absolute;
-      width: 0;
-      height: 0;
-      overflow: hidden;
-    }
+    .lgr-ai-turnstile-host:empty { display: none; }
     .lgr-ai-label { margin: 0 0 6px; font-size: 0.9rem; font-weight: 600; }
     .lgr-ai-chips, .lgr-ai-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .lgr-ai-query-actions { align-items: center; margin: 0; }
@@ -476,24 +515,45 @@ function loadTurnstile(): Promise<void> {
     <lgr-docs-feature-page-shell
       eyebrow="Bring your own model"
       title="Turn plain language into validated grid changes"
-      summary="Let users describe the view they want in plain language, with every request checked twice before anything changes. Provider keys never enter the browser."
+      summary="Turn requests into validated grid changes with a self-hosted model or a hosted API. Provider keys never enter the browser."
       [packages]="['@libregrid/ai-toolkit', '@libregrid/ai-client', '@libregrid/ai-protocol', '@libregrid/ai-gateway']"
       [values]="values"
     >
       <div featureDemo>
         <h2>Try it out</h2>
-        <p>
-          Requests run against the real protocol on this live grid — nothing is simulated, and no
-          provider key is ever asked for.
-        </p>
+        @if (sampleMode) {
+          <p>This demo uses local sample responses. No requests are sent to a model.</p>
+        } @else {
+          <p>
+            <strong>Jev first, chat when needed.</strong> Jev 1.16 can choose from the grid’s
+            allowed actions without a chat call. If a command is unsupported or confidence is low,
+            the gateway can ask Nemotron 3.5 Super VL Free instead.
+            This public demo uses OpenRouter and Cloudflare Turnstile. Use sample data only.
+          </p>
+        }
         <p class="lgr-ai-flow">
-          Each request: validated against the live grid → sent to your server → revalidated →
+          Each request is validated against the live grid → sent to your server → revalidated →
           applied to the grid, or shown as a diff when review is on.
         </p>
         <lgr-docs-demo demoId="ai-toolkit-grid">
 <div class="lgr-ai-workbench">
+          @if (!sampleMode) {
+            <div class="lgr-ai-routing" role="status" data-testid="ai-routing">
+              @if (answer(); as result) {
+                <strong>{{ result.model }}</strong>
+                <span>{{ result.route }}</span>
+                <span>Gateway time {{ result.elapsed }}</span>
+              } @else {
+                <span>{{ busy() ? 'Waiting for a validated response…' : 'Run a query to see which model answered.' }}</span>
+              }
+              @if (responses() > 0) {
+                <span class="lgr-ai-count" data-testid="ai-route-count">
+                  Jev handled {{ decisions() }} of {{ responses() }} successful queries on this page.
+                </span>
+              }
+            </div>
+          }
           <div class="lgr-ai-controls">
-            <div #turnstileHost class="lgr-ai-turnstile-host" data-testid="ai-turnstile"></div>
             <input
               class="lgr-ai-input"
               data-testid="ai-prompt"
@@ -513,6 +573,7 @@ function loadTurnstile(): Promise<void> {
             data-testid="ai-toolkit-grid"
           />
 
+          <div #turnstileHost class="lgr-ai-turnstile-host" data-testid="ai-turnstile"></div>
           <div class="lgr-ai-actions lgr-ai-query-actions">
             <button mat-flat-button color="primary" type="button" data-testid="ai-apply-query" [disabled]="busy() || !prompt().trim()" (click)="applyQuery(prompt())">
               Apply Query
@@ -520,7 +581,7 @@ function loadTurnstile(): Promise<void> {
             <button mat-stroked-button type="button" data-testid="ai-reset" [disabled]="busy()" (click)="resetGrid()">
               Reset Grid
             </button>
-            <mat-checkbox data-testid="ai-show-review" [checked]="showReview()" (change)="onShowReview($event)">
+            <mat-checkbox data-testid="ai-show-review" [disabled]="busy()" [checked]="showReview()" (change)="onShowReview($event)">
               Show request and validate
             </mat-checkbox>
           </div>
@@ -556,7 +617,7 @@ function loadTurnstile(): Promise<void> {
               <section class="lgr-ai-inspector" #inspectorHost data-testid="ai-inspector">
                 <h3>What's sent to the server and back</h3>
                 <details open>
-                  <summary>System prompt</summary>
+                  <summary>Base chat prompt (unused for a Jev decision)</summary>
                   <pre class="lgr-ai-code" data-testid="ai-system-prompt" tabindex="0">{{ view.systemPrompt }}</pre>
                 </details>
                 <details>
@@ -581,6 +642,12 @@ function loadTurnstile(): Promise<void> {
         }
 
         <p class="lgr-ai-label" id="lgr-ai-demo-queries">Demo queries</p>
+        @if (!sampleMode) {
+          <p class="lgr-ai-flow">
+            Try sorting by sales for a simple Jev decision. In Jev-first mode,
+            “5 thousand” uses the chat fallback because the decision parser expects digits.
+          </p>
+        }
         <div class="lgr-ai-chips" role="group" aria-labelledby="lgr-ai-demo-queries">
           @for (suggestion of SUGGESTIONS; track suggestion) {
             <button class="lgr-ai-button" type="button" [disabled]="busy()" (click)="applyQuery(suggestion)">{{ suggestion }}</button>
@@ -610,6 +677,22 @@ function loadTurnstile(): Promise<void> {
           </mat-card>
         </div>
 
+        <h3>Use Jev for routine commands</h3>
+        <p>
+          Jev receives the command, column descriptions and a list of allowed actions.
+          The gateway builds the grid changes from those choices. With the configuration below,
+          each decision needs at least 80% confidence. The gateway can make one chat call
+          for an unsupported command, a low-confidence decision or a temporary provider failure.
+          It validates both paths against the same grid schema.
+        </p>
+        <p>
+          In a December 2026 test on this six-row grid, Jev handled the first five demo queries
+          for about $0.00021 in total. The sixth used the free chat fallback.
+          Your cost depends on the grid schema, the command and
+          <a href="https://openrouter.ai/typesafe/jev-1.16">current OpenRouter pricing</a>.
+          A fallback can still incur a Jev charge. The counter includes validated proposals
+          even if you discard them.
+        </p>
         <lgr-docs-code-example heading="Add the AI Toolkit to your application" [examples]="integrationExamples" />
       </div>
 
@@ -633,6 +716,10 @@ export class AiToolkitDemo {
   protected readonly SUGGESTIONS = SUGGESTIONS;
   protected readonly prompt = signal<string>(SUGGESTIONS[0]);
   protected readonly busy = signal(false);
+  protected readonly sampleMode = useMock;
+  protected readonly answer = signal<{ model: string; route: string; elapsed: string } | null>(null);
+  protected readonly responses = signal(0);
+  protected readonly decisions = signal(0);
   protected readonly status = signal('Ready. Type a request or pick a demo query, then press Apply Query.');
   protected readonly error = signal<string | null>(null);
   protected readonly showReview = signal(false);
@@ -645,7 +732,7 @@ export class AiToolkitDemo {
   protected readonly checklist = CHECKLIST;
   protected readonly values = [
     { icon: 'auto_awesome', title: 'Plain-language control', description: 'Users ask for filters, sorts, grouping, pivot, sizing, visibility, and aggregation across seven supported features.' },
-    { icon: 'key', title: 'Keys stay server-side', description: 'The browser calls only your endpoint; provider credentials and model choice never leave your infrastructure.' },
+    { icon: 'dns', title: 'Self-host an AI model', link: '/ai-self-hosting', description: 'Run the gateway and model on your own network. No public AI service is required.' },
     { icon: 'fact_check', title: 'Validate before you apply', description: 'Every response is revalidated against the live grid; turn on “Show request and validate” to review changes as a diff before applying.' },
   ];
   protected readonly artifacts = signal<{
@@ -667,53 +754,51 @@ export class AiToolkitDemo {
 
   private readonly turnstileHost = viewChild<ElementRef<HTMLElement>>('turnstileHost');
   private readonly proposalHost = viewChild<ElementRef<HTMLElement>>('proposalHost');
-  private turnstileWidget: string | undefined;
-  private turnstilePending: { resolve: (token: string) => void; reject: (error: Error) => void } | undefined;
+  private readonly destroyRef = inject(DestroyRef);
 
   private async turnstileToken(): Promise<string> {
+    this.status.set('Verifying your request…');
     await loadTurnstile();
     const api = window.turnstile;
     const host = this.turnstileHost()?.nativeElement;
-    if (!api || !host) throw new Error('Turnstile is not available');
+    if (!api || !host || this.destroyRef.destroyed) throw new Error('Turnstile is not available');
 
-    // Turnstile tokens are single-use: a call arriving while another is still
-    // outstanding must not wait behind it forever, so it displaces the older
-    // request instead.
-    if (this.turnstilePending) {
-      const displaced = this.turnstilePending;
-      this.turnstilePending = undefined;
-      displaced.reject(new Error('Turnstile verification was superseded by a new request'));
-    }
-
-    return new Promise<string>((resolve, reject) => {
-      this.turnstilePending = { resolve, reject };
-
-      if (this.turnstileWidget === undefined) {
-        // Render exactly once. The callbacks read the mutable pending-deferred
-        // above so every later call — which reuses this same widget — resolves
-        // or rejects whichever promise is outstanding at the time.
-        this.turnstileWidget = api.render(host, {
+    // Each submission owns a single-use widget. A late callback from a timed
+    // out challenge can never authorize a subsequent command.
+    let widget: string | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let unregister: (() => void) | undefined;
+    try {
+      const token = await new Promise<string>((resolve, reject) => {
+        const timedOut = () => reject(new Error('Cloudflare verification timed out. Please try again.'));
+        timer = setTimeout(timedOut, 90_000);
+        unregister = this.destroyRef.onDestroy(() => reject(new Error('Verification cancelled')));
+        widget = api.render(host, {
           sitekey: TURNSTILE_SITE_KEY,
           action: 'grid_command',
           execution: 'execute',
           appearance: 'interaction-only',
-          callback: (token: string) => {
-            const pending = this.turnstilePending;
-            this.turnstilePending = undefined;
-            pending?.resolve(token);
+          size: (host.parentElement?.clientWidth ?? 0) < 300 ? 'compact' : 'normal',
+          retry: 'never',
+          'refresh-timeout': 'never',
+          'before-interactive-callback': () => {
+            this.status.set('Complete the Cloudflare check above to run your query.');
+            host.scrollIntoView({ block: 'nearest' });
           },
-          'error-callback': () => {
-            const pending = this.turnstilePending;
-            this.turnstilePending = undefined;
-            pending?.reject(new Error('Turnstile verification failed'));
-          },
+          callback: resolve,
+          'timeout-callback': timedOut,
+          'expired-callback': timedOut,
+          'error-callback': () => reject(new Error('Cloudflare verification failed. Please try again.')),
         });
-        api.execute(this.turnstileWidget);
-      } else {
-        api.reset(this.turnstileWidget);
-        api.execute(this.turnstileWidget);
-      }
-    });
+        api.execute(widget);
+      });
+      this.status.set('Running your query…');
+      return token;
+    } finally {
+      clearTimeout(timer);
+      unregister?.();
+      if (widget !== undefined) api.remove(widget);
+    }
   }
 
   private columnDefs(): ColDef<SaleRow>[] {
@@ -735,11 +820,6 @@ export class AiToolkitDemo {
   private assistant() {
     const api = this.api;
     if (!api) throw new Error('Grid is not ready');
-    // The page always talks to the same-origin HTTP gateway. The deterministic
-    // transport is kept only as a hidden e2e hook (?mock=1) so tests never
-    // need a live gateway or a Turnstile token; real users always get the
-    // HTTP path with a fresh Turnstile token per request.
-    const useMock = new URLSearchParams(window.location.search).get('mock') === '1';
     return createGridAssistant({
       api,
       ...(useMock
@@ -767,18 +847,36 @@ export class AiToolkitDemo {
     }
   }
 
+  private recordAnswer(provider: GridCommandSuccess['provider']): void {
+    if (this.sampleMode) return;
+    const jev = provider.service === 'openrouter-decisions' && provider.model === 'typesafe/jev-1.16';
+    const nemotron = provider.model === 'nvidia/nemotron-3.5-super-vl:free';
+    this.responses.update(n => n + 1);
+    if (jev) this.decisions.update(n => n + 1);
+    this.answer.set({
+      model: jev ? 'Jev 1.16' : nemotron ? 'Nemotron 3.5 Super VL Free' : provider.model,
+      route: jev ? 'Decision only · No chat call' : nemotron ? 'Chat fallback' : provider.service,
+      elapsed: provider.latencyMs < 1000
+        ? Math.round(provider.latencyMs) + ' ms'
+        : (provider.latencyMs / 1000).toFixed(2) + ' s',
+    });
+  }
+
   protected async applyQuery(rawCommand: string): Promise<void> {
     const command = rawCommand.trim();
     if (!command || this.busy()) return;
+    const review = this.showReview();
     this.prompt.set(command);
     this.busy.set(true);
+    this.answer.set(null);
     this.proposal.set(null);
     this.error.set(null);
     this.status.set('Running your query…');
     try {
-      if (this.showReview()) {
-        // Review mode: run the query and stop at the diff for Apply or Discard.
-        const proposal = await this.assistant().run(command);
+      // Both modes use one validated proposal, so applying never makes a second call.
+      const proposal = await this.assistant().run(command);
+      this.recordAnswer(proposal.response.provider);
+      if (review) {
         this.proposal.set(proposal);
         this.showArtifacts(proposal.request, proposal.response);
         this.status.set(proposal.changes.length > 0
@@ -787,7 +885,7 @@ export class AiToolkitDemo {
         this.scrollIntoView(this.proposalHost);
       } else {
         // Direct mode: run the query and apply the validated changes immediately.
-        const result = await this.assistant().execute(command);
+        const result = proposal.apply();
         this.status.set(result.changes.length > 0
           ? `Applied ${result.changes.length} change(s) to the grid.`
           : 'No changes suggested — the grid stays as it is.');
@@ -829,6 +927,7 @@ export class AiToolkitDemo {
     api.setAdvancedFilterModel(null);
     this.proposal.set(null);
     this.artifacts.set(null);
+    this.answer.set(null);
     this.error.set(null);
     this.status.set('Grid reset to its original columns, filters, and rows.');
   }

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 
 export interface DocsFeatureValue {
@@ -6,13 +7,14 @@ export interface DocsFeatureValue {
   icon: string;
   title: string;
   description: string;
+  link?: string;
 }
 
 /** Product-facing feature introduction shared by every guide. */
 @Component({
   selector: 'lgr-docs-feature-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule],
+  imports: [MatIconModule, RouterLink],
   styles: `
     :host {
       display: block;
@@ -108,6 +110,11 @@ export interface DocsFeatureValue {
       font-size: 0.95rem;
     }
 
+    .value a {
+      color: var(--mat-sys-primary);
+      text-underline-offset: 0.18em;
+    }
+
     .value p {
       margin: 0.2rem 0 0;
       color: var(--mat-sys-on-surface-variant);
@@ -145,7 +152,13 @@ export interface DocsFeatureValue {
             <article class="value">
               <mat-icon aria-hidden="true">{{ value.icon }}</mat-icon>
               <div>
-                <h2>{{ value.title }}</h2>
+                <h2>
+                  @if (value.link) {
+                    <a [routerLink]="value.link">{{ value.title }}</a>
+                  } @else {
+                    {{ value.title }}
+                  }
+                </h2>
                 <p>{{ value.description }}</p>
               </div>
             </article>

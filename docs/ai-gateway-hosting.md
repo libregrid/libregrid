@@ -21,7 +21,7 @@ package directory.
 Build from the repository root with `cloudbuild.yaml`:
 
 ```sh
-gcloud builds submit \
+gcloud builds submit --billing-project=libregrid \
   --project=libregrid \
   --config=cloudbuild.yaml \
   --substitutions=_IMAGE=us-central1-docker.pkg.dev/libregrid/libregrid/ai-gateway:v1 \
@@ -45,10 +45,16 @@ build artifacts. Worse, it could ship a secret file that Git ignores but
 
 ## Deploy
 
+Choose a numeric Secret Manager version for the provider key. Verify the
+monthly cap first as described under [Cost control](#cost-control). Use the
+existing Turnstile allowlist for the current deployment. The example below
+lists only the production domains.
+
 ```sh
+: "${OPENROUTER_KEY_VERSION:?Set the verified numeric secret version}"
 gcloud run deploy libregrid-ai-gateway \
   --project=libregrid \
-  --image=us-central1-docker.pkg.dev/libregrid/libregrid/ai-gateway:timeout-20260826 \
+  --image=us-central1-docker.pkg.dev/libregrid/libregrid/ai-gateway:v1 \
   --region=us-central1 \
   --service-account=libregrid-ai-gateway@libregrid.iam.gserviceaccount.com \
   --allow-unauthenticated \
@@ -56,8 +62,8 @@ gcloud run deploy libregrid-ai-gateway \
   --max-instances=3 \
   --concurrency=20 \
   --timeout=60s \
-  --set-env-vars='^@^AI_PROVIDER=openai-chat@OPENAI_BASE_URL=https://openrouter.ai/api/v1@OPENAI_MODEL=nvidia/nemotron-3-super-120b-a12b:free@OPENROUTER_REQUIRE_PARAMETERS=true@HOST=0.0.0.0@GATEWAY_TIMEOUT_MS=50000@OPENROUTER_REFERER=https://libregrid.dev@OPENROUTER_TITLE=LibreGrid Docs@TURNSTILE_HOSTNAMES=libregrid.dev,libregrid.web.app,libregrid.firebaseapp.com,libregrid--preview-g04ztv7z.web.app' \
-  --set-secrets=OPENAI_API_KEY=libregrid-openrouter-key:latest,TURNSTILE_SECRET_KEY=libregrid-turnstile-secret:latest
+  --set-env-vars='^@^AI_PROVIDER=openrouter-jev@JEV_MODEL=typesafe/jev-1.16@JEV_MIN_CONFIDENCE=0.8@JEV_FALLBACK_MODEL=nvidia/nemotron-3.5-super-vl:free@HOST=0.0.0.0@GATEWAY_TIMEOUT_MS=50000@TURNSTILE_HOSTNAMES=libregrid.dev,libregrid.web.app,libregrid.firebaseapp.com' \
+  --set-secrets="OPENROUTER_API_KEY=libregrid-openrouter-key:${OPENROUTER_KEY_VERSION},TURNSTILE_SECRET_KEY=libregrid-turnstile-secret:latest"
 ```
 
 `--service-account` is required. Without it Cloud Run uses the default compute
@@ -110,19 +116,43 @@ gcloud secrets add-iam-policy-binding libregrid-turnstile-secret \
   --role="roles/secretmanager.secretAccessor"
 ```
 
-### Current deployment state
+### Changing the hosted model
 
-Revision `libregrid-ai-gateway-00009-glb` serves the real OpenRouter key and the
-Turnstile secret from Secret Manager through the dedicated runtime identity.
-The guard is enabled, and `GATEWAY_TIMEOUT_MS=50000` leaves ten seconds beneath
-Cloud Run's 60-second request timeout. Tokenless requests return 401 both on the
-Cloud Run URL and through the Firebase same-origin rewrite; `/health` remains
-public and returns 200.
+The public docs use `openrouter-jev` with [Jev 1.16](https://openrouter.ai/typesafe/jev-1.16).
+The gateway accepts a decision when it covers the entire command and every
+answer meets the 0.8 confidence threshold. It allows eight seconds for Jev
+within a shared 50-second deadline, leaving ten seconds under Cloud Run’s
+timeout. Unsupported commands, low confidence or transient failures can
+trigger a single call to
+[Nemotron 3.5 Super VL Free](https://openrouter.ai/nvidia/nemotron-3.5-super-vl:free).
+Keep the `:free` suffix. Invalid answers and credential failures fail closed.
 
-The docs bundle containing public site key `0x4AAAAAAEcZNv1LedOXTzSk` is on the
-`preview` Hosting channel only. Production Hosting remains untouched. The
-Cloud Run allowlist intentionally contains public docs hostnames only, while
-the widget itself also permits localhost for local browser development.
+To smoke-test both paths, reset the grid between requests. Try “Sort by sales
+amount, highest first” and then “Show sales above 5 thousand dollars”.
+The latter uses unsupported number syntax, so the gateway asks chat directly.
+The browser shows the validated response’s model and gateway time. The
+counter includes validated proposals, even if discarded, and clears on
+navigation away from the page. Historical demos stay local.
+
+Change only the intended Cloud Run model variable and image. Preserve the
+secret bindings, hostname allowlist, runtime identity and scaling limits.
+Stage a tagged revision with no production traffic, check `/health` for 200
+and confirm a tokenless POST to `/v1/grid-command` returns 401 before
+moving traffic. Repeat the tokenless check through Firebase Hosting after
+promotion. Verify a built-in suggestion in a regular browser on an allowed
+hostname.
+
+[Turnstile server validation](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
+checks the token, action and hostname before the gateway contacts OpenRouter.
+The [interaction-only widget](https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/)
+appears above the query controls if the visitor needs to complete a challenge.
+A failed script load or an unanswered challenge ends the command before any
+gateway call. The next attempt creates a fresh widget.
+
+Changing a server-side model ID keeps those checks intact. When adding a new
+preview hostname, review both the Cloudflare widget and `TURNSTILE_HOSTNAMES`.
+A 403 during a Cloud Build source upload is a separate Google Cloud permissions
+or quota-project issue. Check the project and billing project on that command.
 
 ## Roll back
 
@@ -136,15 +166,24 @@ gcloud run services update-traffic libregrid-ai-gateway \
 
 ## Cost control
 
-The service holds a provider key slot, so cap the blast radius:
+The demo uses a **$5 monthly OpenRouter key limit**. Confirm
+`limit`, `limit_reset` and `limit_remaining` using the
+[current key endpoint](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-key)
+before switching key versions. Keep the key and authorization header out of
+logs. Pin the verified version in Cloud Run and repeat this check on rotation.
+Both providers use the same credential, so a blocked key may stop the demo
+even when a free model is configured. Turnstile reduces automated abuse.
 
-- `--min-instances 0` lets the service scale to zero. An idle demo costs
-  nothing.
-- `--max-instances 3` and `--concurrency 20` cap the burst.
-- Set a Google Cloud billing budget alert on the project.
-- Review OpenRouter usage weekly for the first month after launch.
+For the December 2026 example in the docs, each of the six sample commands
+ran independently on the initial sales grid. The first five `decision` log
+events reported `compiled` and a combined `costUsd` of 0.000210189. The sixth
+reported `fallback` with zero decision questions. This sample illustrates
+routing and is too small to predict customer spend or coverage. A fallback
+after an actual Jev call may still incur charges.
 
-Open action B5 tracks this.
+Cloud Run scales to zero when idle. The maximum of three instances and
+concurrency of 20 bound simultaneous work. They do not cap cumulative
+spending. Keep Google Cloud budget alerts in place.
 
 ## Health
 

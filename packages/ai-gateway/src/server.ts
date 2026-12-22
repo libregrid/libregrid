@@ -1,9 +1,8 @@
 import { createGridCommandHandler } from './gateway';
 import { listenNodeGateway } from './nodeServer';
-import { createOpenAiChatCompletionsProvider } from './openAiChatCompletionsProvider';
 import { createOpenAiResponsesProvider } from './openAiResponsesProvider';
 import type { GridModelProvider } from './provider';
-import { jevFallbackOptions, parseGatewayTimeoutMs } from './serverConfig';
+import { jevFallbackOptions, parseGatewayTimeoutMs, serverChatProvider } from './serverConfig';
 import { createSystemOneProvider } from './systemOne/engine';
 import { createOpenRouterJevEngine } from './systemOne/openRouter';
 import { createTurnstileAuthorizer } from './turnstile';
@@ -32,7 +31,7 @@ if (kind === 'openrouter-jev') {
     ...(threshold !== undefined ? { minConfidence: threshold.trim() ? Number(threshold) : NaN } : {}),
   });
 } else if (kind === 'openai-chat') {
-  provider = createOpenAiChatCompletionsProvider({
+  provider = serverChatProvider({
     apiKey,
     model,
     ...(process.env.OPENAI_BASE_URL ? { baseUrl: process.env.OPENAI_BASE_URL } : {}),

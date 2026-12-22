@@ -230,6 +230,16 @@ export const DOCS_FEATURES: readonly DocsFeature[] = [
     keywords: ['natural language', 'byom', 'structured outputs', 'openapi'],
   },
   {
+    path: 'ai-self-hosting',
+    label: 'Self-hosted AI',
+    icon: 'dns',
+    section: 'reference',
+    packages: ['@libregrid/ai-gateway', '@libregrid/ai-client'],
+    outcome: 'Connect the AI Toolkit to models running inside your network.',
+    boundary: 'Backend',
+    keywords: ['self hosted', 'on premises', 'on-prem', 'private', 'local', 'ollama', 'vllm', 'compliance', 'data residency'],
+  },
+  {
     path: 'selection',
     label: 'Selection & Clipboard',
     icon: 'select_all',

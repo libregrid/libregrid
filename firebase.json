@@ -1,8 +1,12 @@
 {
   "hosting": {
     "site": "libregrid",
-    "public": "apps/docs/dist/browser",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "public": ".firebase/docs/browser",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
     "headers": [
       {
         "source": "**/*.@(js|css|woff2)",
@@ -21,6 +25,15 @@
             "value": "no-cache"
           }
         ]
+      },
+      {
+        "source": "/versions/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex"
+          }
+        ]
       }
     ],
     "rewrites": [
@@ -30,6 +43,18 @@
           "serviceId": "libregrid-ai-gateway",
           "region": "us-central1"
         }
+      },
+      {
+        "source": "/versions/1.4.0{,/**}",
+        "destination": "/versions/1.4.0/index.html"
+      },
+      {
+        "source": "/versions/1.3.5{,/**}",
+        "destination": "/versions/1.3.5/index.html"
+      },
+      {
+        "source": "/versions/1.2.3{,/**}",
+        "destination": "/versions/1.2.3/index.html"
       },
       {
         "source": "**",

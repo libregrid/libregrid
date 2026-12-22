@@ -27,10 +27,11 @@ test.describe('AI Toolkit BYOM workbench', () => {
     await page.getByRole('button', { name: SUGGESTION }).click();
     await expect(page.getByTestId('ai-status')).toContainText('Applied 1 change(s) to the grid');
     await expect(page.getByTestId('ai-proposal')).toHaveCount(0);
+    await expect(page.getByTestId('ai-routing')).toHaveCount(0);
     await expect(page.getByTestId('ai-toolkit-grid').locator('.ag-cell[col-id="order"]')).toHaveCount(3);
   });
 
-  test('shows the exact system prompt, live request, and strict output envelope when review is on', async ({ page }) => {
+  test('shows the base system prompt, live request, and strict output envelope when review is on', async ({ page }) => {
     await page.getByTestId('ai-show-review').click();
     await page.getByRole('button', { name: SUGGESTION }).click();
     await expect(page.getByTestId('ai-proposal')).toBeVisible();
@@ -97,7 +98,7 @@ test.describe('AI Toolkit BYOM workbench', () => {
     await expect(page.getByTestId('ai-apply-query')).toBeEnabled();
   });
 
-  test('shows a clear error banner when the gateway request fails', async ({ page }) => {
+  test('shows a clear retry message when the Turnstile script fails to load', async ({ page }) => {
     // HTTP mode with Turnstile blocked: the request fails before the network
     // call and the page must surface it instead of hanging.
     await page.route('https://challenges.cloudflare.com/**', (route) => route.abort());
@@ -105,7 +106,7 @@ test.describe('AI Toolkit BYOM workbench', () => {
     await expect(page.locator('.ag-root-wrapper')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('ai-apply-query').click();
     await expect(page.getByTestId('ai-error')).toBeVisible();
-    await expect(page.getByTestId('ai-error')).toContainText('Turnstile');
+    await expect(page.getByTestId('ai-error')).toContainText('Cloudflare verification could not load. Check your connection and try again.');
     await expect(page.getByTestId('ai-spinner')).toHaveCount(0);
   });
 
@@ -148,4 +149,107 @@ test.describe('AI Toolkit accessibility', () => {
       expect(results.violations).toEqual([]);
     });
   }
+});
+
+test('shows interactive verification, fails closed and uses a fresh token on retry', async ({ page }) => {
+  // Stub both ends. No token or demo data leaves the browser during this check.
+  const tokens: string[] = [];
+  await page.route('**/v1/grid-command', async (route) => {
+    tokens.push(route.request().headers()['x-turnstile-token'] ?? '');
+    await route.fulfill({ status: 401, json: {} });
+  });
+  await page.route('https://challenges.cloudflare.com/turnstile/**', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `
+      let attempt = 0, host, options;
+      window.turnstile = {
+        render(container, settings) {
+          host = container;
+          options = settings;
+          return String(++attempt);
+        },
+        execute(id) {
+          const button = document.createElement('button');
+          button.textContent = 'Verify ' + id;
+          button.onclick = () => id === '1'
+            ? options['timeout-callback']()
+            : options.callback('sample-' + id);
+          host.appendChild(button);
+          options['before-interactive-callback']();
+        },
+        remove() { host.replaceChildren(); }
+      };`,
+  }));
+  await page.goto('/ai-toolkit');
+  await expect(page.locator('.ag-root-wrapper')).toBeVisible();
+  const run = page.getByTestId('ai-apply-query');
+  await run.click();
+  await expect(page.getByTestId('ai-turnstile')).toBeVisible();
+  await expect(page.getByTestId('ai-status')).toContainText('Complete the Cloudflare check');
+  await page.getByRole('button', { name: 'Verify 1' }).click();
+  await expect(page.getByText(/verification timed out/)).toBeVisible();
+  await expect(run).toBeEnabled();
+  expect(tokens).toEqual([]);
+  await run.click();
+  await page.getByRole('button', { name: 'Verify 2' }).click();
+  await expect(run).toBeEnabled();
+  expect(tokens).toEqual(['sample-2']);
+});
+
+test('reports the responding model once per validated query, including review mode', async ({ page }) => {
+  // Use the same command twice. The response, never the text, determines attribution.
+  await page.route('https://challenges.cloudflare.com/turnstile/**', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `let options;
+      window.turnstile = {
+        render(_, settings) { options = settings; return 'widget'; },
+        execute() { options.callback('sample'); },
+        remove() {}
+      };`,
+  }));
+  let calls = 0;
+  await page.route('**/v1/grid-command', (route) => {
+    calls++;
+    if (calls > 2) return route.fulfill({ status: 502, json: {} });
+    const { protocol, requestId, revision, gridSchema } = route.request().postDataJSON();
+    const ignored = Object.keys(gridSchema.properties).filter((key) => key !== 'sort');
+    const provider = calls === 1
+      ? { service: 'openrouter-decisions', model: 'typesafe/jev-1.16', latencyMs: 158.4 }
+      : { service: 'openai-chat-completions', model: 'nvidia/nemotron-3.5-super-vl:free', latencyMs: 3750 };
+    return route.fulfill({ json: {
+      protocol, requestId, revision, status: 'ok',
+      provider: { ...provider, providerRequestId: null },
+      output: {
+        propertiesToIgnore: ignored,
+        explanation: 'Sort by sales',
+        gridState: {
+          ...Object.fromEntries(ignored.map((key) => [key, null])),
+          sort: { sortModel: [{ colId: 'amountUsd', sort: 'desc', type: 'default' }] },
+        },
+      },
+    } });
+  });
+  await page.goto('/ai-toolkit');
+  await expect(page.locator('.ag-root-wrapper')).toBeVisible();
+  const run = page.getByRole('button', { name: 'Sort by sales amount, highest first' });
+  const routing = page.getByTestId('ai-routing');
+  await run.click();
+  await expect(routing).toContainText('Jev 1.16');
+  await expect(routing).toContainText('No chat call');
+  await expect(routing).toContainText('158 ms');
+  await expect(routing).toContainText('1 of 1');
+  await page.getByTestId('ai-reset').click();
+  await page.getByTestId('ai-show-review').click();
+  await run.click();
+  await expect(routing).toContainText('Nemotron 3.5 Super VL Free');
+  await expect(routing).toContainText('Chat fallback');
+  await expect(routing).toContainText('3.75 s');
+  await page.getByTestId('ai-apply').click();
+  await expect(routing).toContainText('1 of 2');
+  expect(calls).toBe(2);
+  await run.click();
+  await expect(page.getByTestId('ai-error')).toBeVisible();
+  await expect(routing).not.toContainText('Chat fallback');
+  await expect(routing).toContainText('1 of 2');
+  expect(calls).toBe(3);
 });
