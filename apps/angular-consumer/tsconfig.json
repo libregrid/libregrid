@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "skipLibCheck": false,
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "types": [],
+    "experimentalDecorators": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "target": "es2022",
+    "outDir": "out",
+    "rootDir": "."
+  },
+  "angularCompilerOptions": { "strictTemplates": true },
+  "files": ["app.ts"]
+}

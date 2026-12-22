@@ -1,3 +1,4 @@
+import { UserColumnsService } from './userColumnsService';
 import type {
   AgColumn,
   BeanCollection,
@@ -44,7 +45,7 @@ function primaryColumn(beans: BeanCollection, key: ColKey | undefined): AgColumn
 
 function openCalculatedColumnDialog(beans: BeanCollection, column: ColKey): void {
   const col = primaryColumn(beans, column);
-  if (!col?.isCalculatedCol) return;
+  if (!col?.isCalculated()) return;
   calculatedColsSvc(beans)?.openCalculatedColumnDialog(col, 'edit', true);
 }
 
@@ -73,7 +74,7 @@ function refreshCalculatedColumns(beans: BeanCollection, params?: RefreshCalcula
  * `calculatedColumns` on the grid options (boolean or
  * `{ dataTypes, expressionPickers, applyMode, suppressColumnHighlighting }`)
  * enables the feature. Calculated columns are always read-only; Community
- * enforces that in its edit/paste/setValue paths via `AgColumn.isCalculatedCol`.
+ * enforces that in its edit/paste/setValue paths via `AgColumn.isCalculated()`.
  *
  * Grid API: `openCalculatedColumnDialog`, `openAddCalculatedColumnDialog` and
  * `refreshCalculatedColumns` (the reserved `_CalculatedColumnsGridApi` slots).
@@ -85,7 +86,7 @@ export const CalculatedColumnsModule: _ModuleWithApi<CalculatedColumnsGridApi> =
   version: VERSION,
   enterprise: true,
   dependsOn: [EnterpriseCoreModule],
-  beans: [FormulaService, CalculatedColumnsService],
+  beans: [FormulaService, UserColumnsService, CalculatedColumnsService],
   css: [calculatedColumnsCss],
   apiFunctions: { openCalculatedColumnDialog, openAddCalculatedColumnDialog, refreshCalculatedColumns },
 };

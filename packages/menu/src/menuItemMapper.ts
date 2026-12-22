@@ -28,7 +28,7 @@ export class MenuItemMapper extends BeanStub implements NamedBean {
         result.push('separator');
         continue;
       }
-      const item = this.registry.getItem(name, params);
+      const item = this.registry.getItem(name, this.actionParams(name, params));
       if (item) {
         this.pushResolved(item, params, result);
       }
@@ -50,7 +50,7 @@ export class MenuItemMapper extends BeanStub implements NamedBean {
           result.push('separator');
           continue;
         }
-        const resolved = this.registry.getItem(item, params);
+        const resolved = this.registry.getItem(item, this.actionParams(item, params));
         if (resolved) {
           this.pushResolved(resolved, params, result);
         }
@@ -59,6 +59,17 @@ export class MenuItemMapper extends BeanStub implements NamedBean {
       }
     }
     return result;
+  }
+
+  private actionParams(name: string, params: MenuActionParams): MenuActionParams {
+    const { excelCreator, csvCreator } = this.beans ?? {};
+    if (name === 'excelExport' && excelCreator) {
+      return { ...params, exportFile: () => excelCreator.exportDataAsExcel(undefined, 'ui') };
+    }
+    if (name === 'csvExport' && csvCreator) {
+      return { ...params, exportFile: () => csvCreator.exportDataAsCsv(undefined, 'ui') };
+    }
+    return params;
   }
 
   /**

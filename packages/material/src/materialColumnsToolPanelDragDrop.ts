@@ -1,6 +1,5 @@
 import {
-  createDragRef,
-  createDropListRef,
+  DragDrop,
   type DragRef,
   type DropListRef,
 } from '@angular/cdk/drag-drop';
@@ -56,7 +55,9 @@ export function createMaterialColumnsToolPanelDragDropAdapter(
       const sourceElement = root.querySelector<HTMLElement>('.lgr-columns-list');
       if (!sourceElement) return () => undefined;
 
-      const source = createDropListRef<DropListData>(environmentInjector, sourceElement);
+      // CDK 21 lacks the standalone factories. Switch when the minimum becomes 22.
+      const dragDrop = environmentInjector.get(DragDrop);
+      const source = dragDrop.createDropList<DropListData>(sourceElement);
       source.data = { kind: 'source' };
       sourceElement.classList.add('cdk-drop-list');
 
@@ -72,7 +73,7 @@ export function createMaterialColumnsToolPanelDragDropAdapter(
         nativeDraggableAttributes.set(row, row.getAttribute('draggable'));
         row.draggable = false;
         row.classList.add('cdk-drag');
-        const drag = createDragRef<ColumnDragData>(environmentInjector, row);
+        const drag = dragDrop.createDrag<ColumnDragData>(row);
         drag.data = { id, name, index };
         return [drag];
       });
@@ -83,7 +84,7 @@ export function createMaterialColumnsToolPanelDragDropAdapter(
       ).flatMap((element): DropListRef<DropListData>[] => {
         const kind = element.dataset['functionKind'];
         if (kind !== 'group' && kind !== 'value' && kind !== 'pivot') return [];
-        const target = createDropListRef<DropListData>(environmentInjector, element);
+        const target = dragDrop.createDropList<DropListData>(element);
         target.data = { kind };
         target.sortingDisabled = true;
         element.classList.add('cdk-drop-list');
@@ -118,7 +119,7 @@ export function createMaterialColumnsToolPanelDragDropAdapter(
         }
         for (const zone of zones) {
           if (embeddedTargets.has(zone)) continue;
-          const target = createDropListRef<DropListData>(environmentInjector, zone.element);
+          const target = dragDrop.createDropList<DropListData>(zone.element);
           target.data = { kind: 'embedded' };
           target.sortingDisabled = true;
           zone.element.classList.add('cdk-drop-list');

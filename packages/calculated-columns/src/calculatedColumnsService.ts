@@ -1,3 +1,5 @@
+import type { UserColumnsService } from './userColumnsService';
+import type { BeanCollection, ColumnIndicatorIcon, ColumnTreeBuild, _ReactionSlot } from 'ag-grid-community';
 import {
   BeanStub,
   _createUserColumn,
@@ -21,10 +23,9 @@ import type { FormulaService } from '@libregrid/formulas';
 import { CalculatedColumnDialog, type CalcDialogHost, type CalcDialogProps, type ColumnReference } from './calculatedColumnsDialog';
 import type { FormulaError, FormulaErrorCode } from '@libregrid/formulas';
 
-type ColumnTreeBuild = Parameters<ICalculatedColumnsService['contributeTo']>[0];
 type HeaderPosition = NonNullable<Parameters<ICalculatedColumnsService['openCalculatedColumnDialog']>[3]>['headerPosition'];
 
-interface UserColumnEntry {
+export interface UserColumnEntry {
   properties?: ColDef;
   created?: boolean;
   parentGroupId?: string | null;
@@ -33,7 +34,7 @@ interface UserColumnEntry {
   calculatedExpressionError?: CalculatedExpressionError;
 }
 
-interface UserColumnServiceLike {
+export interface UserColumnServiceLike {
   registerOwner(isEnabled: () => boolean, ownedProperties: readonly string[]): void;
   isDeclared(colId: string): boolean;
   getEntry(colId: string): UserColumnEntry | undefined;
@@ -46,8 +47,6 @@ interface UserColumnServiceLike {
   ): void;
   setOverride(colId: string, properties: ColDef, calculatedExpressionError?: CalculatedExpressionError): void;
   removeColumn(colId: string, declared: boolean): void;
-  clear(): boolean;
-  setState(states: unknown): boolean;
 }
 
 interface ColumnModelLike {
@@ -82,19 +81,54 @@ const DEFAULT_PICKERS: ReadonlyArray<'columns' | 'functions' | 'operators'> = ['
  * add/edit/remove dialog, column + context menu entries, edit highlighting,
  * and the four `calculatedColumn*` grid events.
  *
- * Community v36.1.0 owns the rest: `AgColumn.isCalculatedCol` (set from
+ * Community 37 provides `AgColumn.isCalculated()` (set from
  * `calculatedExpression` + `isEnabled()`), the value pipeline
  * (`ValueService.getValueFromData` → the `formula` bean, see
  * `FormulaService`), read-only enforcement (edit / paste /
  * setValue all refuse calculated columns), the formula-error CSS + tooltip,
- * the header icon, the `calculatedColumns` option validation, the
- * `anchoredToColId` order-restoration, and the Grid State `userColumns`
- * section (`UserColumnService`).
+ * and option validation. UserColumnsService owns order restoration and
+ * persistence of calculated columns in Grid State.
  *
  * @feature CalculatedColumns
  */
 export class CalculatedColumnsService extends BeanStub implements ICalculatedColumnsService, NamedBean {
   public readonly beanName = 'calculatedColsSvc' as const;
+  public getAnchor(id: string): string | null { return this.dynamicCols.get(id)?.anchorColId ?? null; }
+  public readonly indicatorIcon: ColumnIndicatorIcon = {
+    iconName: 'calculatedColumnsHeader',
+    cls: 'ag-calculated-column-icon',
+    tooltipLocation: 'calculatedColumnIndicator',
+    addRefreshListeners: (bean, _column, refresh) =>
+      bean.addManagedEventListeners({ calculatedColumnExpressionChanged: refresh }),
+    refresh: (column) => column.isCalculated(),
+    getTooltip: (column) => column.calculatedExpression ?? null,
+  };
+
+  public duplicateCalculatedColumn(column: AgColumn, initialState: ColDef, initialColumnState: ColDef): AgColumn | undefined {
+    if (!this.isEnabled() || !column.isCalculated()) return;
+    const colId = this.nextCreatedColId();
+    const properties = { ...column.getColDef(), ...initialState, ...initialColumnState, colId };
+    const parentGroupId = column.getOriginalParent()?.groupId ?? null;
+    this.dynamicCols.set(colId, { properties, parentGroupId, anchorColId: column.colId });
+    this.userColumnSvc()?.setCreatedColumn(colId, properties, parentGroupId);
+    this.createdCounter++;
+    this.refreshDynamicColumns('calculatedColumn');
+    return this.columnModel().getNonPivotColById(colId);
+  }
+
+  public onColumnsLoaded(source: ColumnEventType): void { this.refreshValidation(source); }
+  public applyOptions(): boolean {
+    if (!this.isEnabled()) this.closeDialogInternal();
+    return true;
+  }
+  public endColUpdate(): void {
+    if (this.dialogColumn && !this.dialogColumn.isAlive()) this.closeDialogInternal();
+  }
+
+  public optionReactions!: _ReactionSlot;
+  public wireBeans(beans: BeanCollection): void {
+    this.optionReactions = beans.syncSvc.reactions.add({ refresh: ['calculatedColumns'] }, ['columns']);
+  }
 
   /** Created (dialog-added) columns: colId → record. Declared columns stay in `columnDefs`. */
   private dynamicCols = new Map<string, DynamicCol>();
@@ -433,7 +467,7 @@ export class CalculatedColumnsService extends BeanStub implements ICalculatedCol
     parentGroupId: string | null,
   ): boolean {
     const def: ColDef = { ...properties, colId };
-    const existing = build.colsByKey.get(colId);
+    const existing = build.colsById.get(colId) ?? this.beans.userColsSvc?.getInstances()?.find(col => col.colId === colId);
     let col: AgColumn;
     if (existing && existing.colKind === 'user' && existing.primary && existing.buildToken !== build.buildToken) {
       col = existing;
@@ -448,9 +482,8 @@ export class CalculatedColumnsService extends BeanStub implements ICalculatedCol
     }
 
     const dyn = this.dynamicCols.get(colId);
-    col.anchoredToColId = dyn?.anchorColId ?? undefined;
 
-    const anchorCol = dyn?.anchorColId ? build.colsByKey.get(dyn.anchorColId) : undefined;
+    const anchorCol = dyn?.anchorColId ? build.colsById.get(dyn.anchorColId) : undefined;
     let container: (AgColumn | AgProvidedColumnGroup)[] | null = null;
     let insertAt = -1;
     if (anchorCol) {
@@ -466,6 +499,8 @@ export class CalculatedColumnsService extends BeanStub implements ICalculatedCol
       insertAt = container.length;
     }
     container.splice(insertAt, 0, col);
+    build.colsById.set(colId, col);
+    build.colsByDef.set(def, col);
     build.colsByKey.set(colId, col);
 
     if (!dyn) {
@@ -527,7 +562,7 @@ export class CalculatedColumnsService extends BeanStub implements ICalculatedCol
   /** Re-validate every calc column after a column-set change; dispatch flips. */
   private refreshValidation(source: ColumnEventType): void {
     for (const col of this.columnModel().colDefList) {
-      if (col.isCalculatedCol) {
+      if (col.isCalculated()) {
         this.checkValidation(col, source);
       }
     }
@@ -571,7 +606,7 @@ export class CalculatedColumnsService extends BeanStub implements ICalculatedCol
         const column = params.column;
         if (!column || !isColumn(column)) return null;
         const col = column as AgColumn;
-        if (col.isCalculatedCol) {
+        if (col.isCalculated()) {
           return {
             name: 'Calculated Column',
             subMenu: [
@@ -600,7 +635,7 @@ export class CalculatedColumnsService extends BeanStub implements ICalculatedCol
         const column = params.column;
         if (!column || !isColumn(column)) return null;
         const col = column as AgColumn;
-        if (!col.isCalculatedCol) return null;
+        if (!col.isCalculated()) return null;
         return {
           name: 'Remove Calculated Column',
           action: () => this.removeCalculatedColumn(col),
@@ -626,7 +661,7 @@ export class CalculatedColumnsService extends BeanStub implements ICalculatedCol
 
   /** Calculated columns for the given keys, in column order; all of them when `keys` is omitted. */
   private resolveCalculatedColumns(keys: ColKey[] | undefined): AgColumn[] {
-    const all = this.columnModel().colDefList.filter((col) => col.isCalculatedCol);
+    const all = this.columnModel().colDefList.filter((col) => col.isCalculated());
     if (!keys) return all;
     const wanted = new Set<AgColumn>();
     for (const key of keys) {
@@ -708,7 +743,7 @@ export class CalculatedColumnsService extends BeanStub implements ICalculatedCol
   }
 
   private userColumnSvc(): UserColumnServiceLike | undefined {
-    return (this.beans as unknown as { userColumnSvc?: UserColumnServiceLike }).userColumnSvc;
+    return this.beans.userColsSvc as UserColumnsService | undefined;
   }
 
   private columnModel(): ColumnModelLike {

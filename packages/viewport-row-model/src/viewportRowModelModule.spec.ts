@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AllCommunityModule,
+  ROOT_NODE_ID,
   createGrid,
   ModuleRegistry,
   type GridApi,
@@ -44,6 +45,10 @@ describe('ViewportRowModelModule', () => {
     await vi.waitFor(() => expect(api?.getDisplayedRowAtIndex(1)?.data).toEqual({ id: 'q-1', price: 102 }));
     expect(params?.getRow(0).data).toEqual({ id: 'q-0', price: 101 });
     expect(api.getDisplayedRowCount()).toBe(100);
+    expect(api.getRowNode(ROOT_NODE_ID)).toMatchObject({ id: ROOT_NODE_ID, level: -1 });
+    await vi.waitFor(() =>
+      expect(element.querySelector('[row-index="0"] [col-id="price"]')?.textContent).toBe('101'),
+    );
   });
 
   it('destroys replaced datasource instances before initialising the replacement', async () => {

@@ -111,7 +111,7 @@ function makeService(gridOptions: Record<string, unknown> = {}, extra: { colDefL
   const harness = makeBeanHarness(CalculatedColumnsService, {
     gridOptions: gridOptions as never,
     beans: {
-      userColumnSvc: userSvc,
+      userColsSvc: userSvc,
       colModel,
       formula,
       eRootDiv,
@@ -148,6 +148,8 @@ function createBuild(columns: AgColumn[]): Parameters<CalculatedColumnsService['
     marryChildren: false,
     groupsById: new Map(),
     colsByKey,
+    colsById: colsByKey,
+    colsByDef: colsByKey,
     source: 'api',
     newColDefs: false,
     buildToken: 7,
@@ -206,7 +208,7 @@ describe('CalculatedColumnsService (unit)', () => {
 
     expect(build.columnTree.map((c) => (c as AgColumn).colId)).toEqual(['a', 'lgr-calc-1', 'b']);
     expect(build.columns.map((c) => c.colId)).toEqual(['a', 'lgr-calc-1', 'b']);
-    expect(dyn.anchoredToColId).toBe('a');
+    expect(h.bean.getAnchor(dyn.colId)).toBe('a');
     expect(build.colsByKey.get('lgr-calc-1')).toBe(dyn);
     h.harness.destroy();
   });
@@ -281,7 +283,7 @@ describe('CalculatedColumnsService (unit)', () => {
 
   it('rebuilds the column model and re-validates on refreshDynamicColumns', () => {
     const calc = makeColumn('calc', '[a] +');
-    calc.isCalculatedCol = true;
+    calc.isCalculated = () => true;
     const h = makeService({ calculatedColumns: true }, { colDefList: [calc] });
     h.bean.refreshDynamicColumns('api');
     expect(h.colModel.rebuildCols).toHaveBeenCalledWith('api');
@@ -291,7 +293,7 @@ describe('CalculatedColumnsService (unit)', () => {
 
   it('dispatches validation flip events when validity changes', () => {
     const calc = makeColumn('calc', '[a] +');
-    calc.isCalculatedCol = true;
+    calc.isCalculated = () => true;
     const h = makeService({ calculatedColumns: true }, { colDefList: [calc] });
     h.bean.refreshDynamicColumns('api');
     expect(h.dispatched).toHaveLength(0); // baseline: no flip
@@ -310,7 +312,7 @@ describe('CalculatedColumnsService (unit)', () => {
 
   it('maps unknown-reference validation failures to the right reason', () => {
     const calc = makeColumn('calc', '[nope]');
-    calc.isCalculatedCol = true;
+    calc.isCalculated = () => true;
     const h = makeService({ calculatedColumns: true }, { colDefList: [calc] });
     h.bean.refreshDynamicColumns('api'); // baseline: valid, no event
     h.formula.validateExpression.mockReturnValue(new FormulaError('#REF!', 'x'));
@@ -347,7 +349,7 @@ describe('CalculatedColumnsService (unit)', () => {
     const h = makeService({ calculatedColumns: true });
     const plain = makeColumn('a');
     const calc = makeColumn('calc', '1');
-    calc.isCalculatedCol = true;
+    calc.isCalculated = () => true;
 
     const calculatedColumn = h.registered.find((r) => r.name === 'calculatedColumn')!;
     const add = calculatedColumn.factory({ column: plain }) as { name?: string; action?: () => void };
@@ -379,7 +381,7 @@ describe('CalculatedColumnsService (unit)', () => {
     h.userSvc.setCreatedColumn.mockImplementation((colId: string, properties: ColDef) => {
       h.userSvc.entries.set(colId, { properties, created: true, parentGroupId: null });
       const created = makeColumn(colId, '');
-      created.isCalculatedCol = true;
+      created.isCalculated = () => true;
       live.set(colId, created);
     });
     h.colModel.getNonPivotColById.mockImplementation((colId: string) => live.get(colId));
@@ -400,7 +402,7 @@ describe('CalculatedColumnsService (unit)', () => {
   it('opens an add dialog as a centered modal', () => {
     const source = makeColumn('revenue');
     const created = makeColumn('lgr-calc-1', '');
-    created.isCalculatedCol = true;
+    created.isCalculated = () => true;
     const h = makeService({ calculatedColumns: true }, { colDefList: [source] });
     h.userSvc.setCreatedColumn.mockImplementation((colId: string, properties: ColDef) => {
       h.userSvc.entries.set(colId, { properties, created: true, parentGroupId: null });
@@ -430,7 +432,7 @@ describe('CalculatedColumnsService (unit)', () => {
   it('applies dialog edits through the user layer and fires expressionChanged', () => {
     const a = makeColumn('a');
     const created = makeColumn('lgr-calc-1', '');
-    created.isCalculatedCol = true;
+    created.isCalculated = () => true;
     const h = makeService({ calculatedColumns: true }, { colDefList: [a] });
     h.userSvc.entries.set('lgr-calc-1', {
       created: true,
@@ -465,7 +467,7 @@ describe('CalculatedColumnsService (unit)', () => {
 
   it('uses setOverride for declared calc columns', () => {
     const declared = makeColumn('sum', '[a] + [b]');
-    declared.isCalculatedCol = true;
+    declared.isCalculated = () => true;
     const h = makeService({ calculatedColumns: true }, { colDefList: [declared] });
     h.userSvc.isDeclared.mockReturnValue(true);
     h.bean.openCalculatedColumnDialog(declared, 'edit', false);
@@ -487,7 +489,7 @@ describe('CalculatedColumnsService (unit)', () => {
     h.userSvc.setCreatedColumn.mockImplementation((colId: string, properties: ColDef) => {
       h.userSvc.entries.set(colId, { properties, created: true, parentGroupId: null });
       const created = makeColumn(colId, '');
-      created.isCalculatedCol = true;
+      created.isCalculated = () => true;
       live.set(colId, created);
     });
     h.colModel.getNonPivotColById.mockImplementation((colId: string) => live.get(colId));
@@ -507,7 +509,7 @@ describe('CalculatedColumnsService (unit)', () => {
     h.userSvc.setCreatedColumn.mockImplementation((colId: string, properties: ColDef) => {
       h.userSvc.entries.set(colId, { properties, created: true, parentGroupId: null });
       const created = makeColumn(colId, '');
-      created.isCalculatedCol = true;
+      created.isCalculated = () => true;
       live.set(colId, created);
     });
     h.colModel.getNonPivotColById.mockImplementation((colId: string) => live.get(colId));
@@ -526,7 +528,7 @@ describe('CalculatedColumnsService (unit)', () => {
     h.userSvc.setCreatedColumn.mockImplementation((colId: string, properties: ColDef) => {
       h.userSvc.entries.set(colId, { properties, created: true, parentGroupId: null });
       const created = makeColumn(colId, '');
-      created.isCalculatedCol = true;
+      created.isCalculated = () => true;
       live.set(colId, created);
     });
     h.colModel.getNonPivotColById.mockImplementation((colId: string) => live.get(colId));
@@ -547,7 +549,7 @@ describe('CalculatedColumnsService (unit)', () => {
     h.userSvc.setCreatedColumn.mockImplementation((colId: string, properties: ColDef) => {
       h.userSvc.entries.set(colId, { properties, created: true, parentGroupId: null });
       const created = makeColumn(colId, '');
-      created.isCalculatedCol = true;
+      created.isCalculated = () => true;
       live.set(colId, created);
     });
     h.colModel.getNonPivotColById.mockImplementation((colId: string) => live.get(colId));
@@ -567,7 +569,7 @@ describe('CalculatedColumnsService (unit)', () => {
 
     function makeCalc(colId: string, expression: string): AgColumn {
       const col = makeColumn(colId, expression);
-      col.isCalculatedCol = true;
+      col.isCalculated = () => true;
       return col;
     }
 
@@ -700,7 +702,7 @@ describe('CalculatedColumnsService (unit)', () => {
       h.userSvc.setCreatedColumn.mockImplementation((colId: string, properties: ColDef) => {
         h.userSvc.entries.set(colId, { properties, created: true, parentGroupId: null });
         const created = makeColumn(colId, '');
-        created.isCalculatedCol = true;
+        created.isCalculated = () => true;
         live.set(colId, created);
       });
       h.colModel.getNonPivotColById.mockImplementation((colId: string) => live.get(colId));

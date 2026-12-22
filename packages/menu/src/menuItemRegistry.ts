@@ -8,6 +8,8 @@ export interface MenuActionParams {
   value: unknown;
   api: GridApi;
   context?: unknown;
+  /** Menu-triggered downloads report the UI as their event source. */
+  exportFile?: () => Promise<void>;
 }
 
 /**

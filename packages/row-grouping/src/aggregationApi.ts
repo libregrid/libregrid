@@ -1,3 +1,4 @@
+import { STAGE_PIVOT, STAGE_AGGREGATE } from '@libregrid/core';
 import { _getClientSideRowModel } from 'ag-grid-community';
 import type {
   BeanCollection,
@@ -17,7 +18,7 @@ function refreshAggregate(beans: BeanCollection): void {
   // its aggregate values. Start at pivot when that feature is active so stale
   // secondary columns are removed before aggregation proceeds.
   _getClientSideRowModel(beans)?.refreshModel({
-    step: beans.colModel.isPivotActive() ? 'pivot' : 'aggregate',
+    step: beans.colModel.isPivotActive() ? STAGE_PIVOT : STAGE_AGGREGATE,
   });
 }
 

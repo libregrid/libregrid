@@ -4,6 +4,7 @@ import {
   RowNode,
   _getRowHeightAsNumber,
   _getRowIdCallback,
+  _getIsRowSelectable,
   _getSortModel,
   type AgColumn,
   type AdvancedFilterModel,
@@ -99,6 +100,13 @@ export class ServerSideLoadingCellRenderer {
  */
 export class ServerSideRowModel extends BeanStub implements NamedBean, IServerSideRowModel<unknown> {
   public beanName = 'rowModel' as const;
+  public refreshAfterChange(change: Parameters<IServerSideRowModel['refreshAfterChange']>[0]): void {
+    if (change.rowGroups || change.pivot || change.pivotMode || change.values || change.filterModel || change.sort) {
+      this.refreshStore();
+    }
+  }
+  public onAdvancedFilterEnabledChanged(): void { this.refreshStore(); }
+
   public rootNode: RowNode | null = null;
   public get hierarchical(): boolean { return this.isHierarchical(); }
 
@@ -145,12 +153,6 @@ export class ServerSideRowModel extends BeanStub implements NamedBean, IServerSi
       this.setDatasource(this.gos.get('serverSideDatasource'));
     });
     this.addManagedEventListeners({
-      columnRowGroupChanged: () => this.refreshStore(),
-      columnPivotChanged: () => this.refreshStore(),
-      columnValueChanged: () => this.refreshStore(),
-      columnPivotModeChanged: () => this.refreshStore(),
-    });
-    this.addManagedEventListeners({
       rowSelected: (event) => {
         if (this.selectionUpdateInProgress || !event.node || event.node.stub || !event.node.id) return;
         this.updateSelection(event.node.id, event.node.isSelected() === true);
@@ -186,6 +188,7 @@ export class ServerSideRowModel extends BeanStub implements NamedBean, IServerSi
   }
 
   public getRowNode(id: string): RowNode | undefined {
+    if (id === ROOT_NODE_ID) return this.rootNode ?? undefined;
     return this.allLoadedRows().find((node) => node.id === id);
   }
 
@@ -419,7 +422,14 @@ export class ServerSideRowModel extends BeanStub implements NamedBean, IServerSi
         const index = locate(data);
         if (index >= 0) removed.push(...this.rows.splice(index, 1));
       }
-      if (removed.length) result.remove = removed;
+      if (removed.length) {
+        result.remove = removed;
+        const selected = removed.filter(node => node.isSelected());
+        if (selected.length) {
+          this.beans.selectionSvc?.setNodesSelected({ nodes: selected, newValue: false, source: 'rowDataChanged' });
+        }
+        for (const node of removed) if (node.id != null) this.selectionToggledIds.delete(node.id);
+      }
     }
 
     if (transaction.update?.length) {
@@ -436,10 +446,26 @@ export class ServerSideRowModel extends BeanStub implements NamedBean, IServerSi
     }
 
     if (transaction.add?.length) {
-      const addIndex = Math.min(Math.max(transaction.addIndex ?? this.rows.length, 0), this.rows.length);
-      const added = transaction.add.map((data, offset) => this.createNode(data, addIndex + offset, rowHeight));
-      this.rows.splice(addIndex, 0, ...added);
-      result.add = added;
+      const index = Math.max(transaction.addIndex ?? this.rows.length, 0);
+      if (index > this.rows.length || (transaction.addIndex == null && !this.lastRowIndexKnown)) {
+        result.unapplied = transaction.add.slice();
+      } else {
+        const getId = _getRowIdCallback(this.beans);
+        const loaded = new Set(this.rows.map(node => getId ? node.id : node.data));
+        const added: RowNode[] = [];
+        // With repeated IDs in one transaction the last addition wins.
+        const ids = transaction.add.map(data => getId ? getId({ data, level: 0 }) : data);
+        const last = new Map(ids.map((id, i) => [id, i]));
+        transaction.add.forEach((data, i) => {
+          if (loaded.has(ids[i]) || last.get(ids[i]) !== i) {
+            (result.unapplied ??= []).push(data);
+          } else {
+            added.push(this.createNode(data, index + added.length, rowHeight));
+          }
+        });
+        this.rows.splice(index, 0, ...added);
+        result.add = added;
+      }
     }
 
     this.rowCount = transaction.rowCount ?? this.rows.length;
@@ -480,7 +506,15 @@ export class ServerSideRowModel extends BeanStub implements NamedBean, IServerSi
     this.selectionBaseline = state.selectAll;
     this.selectionToggledIds.clear();
     for (const id of state.toggledNodes) this.selectionToggledIds.add(id);
-    this.loadedRows().forEach((node) => this.applySelection(node));
+    this.selectedGroupRoutes.clear();
+    if (this.rootNode) {
+      this.rootNode.selectable = _getIsRowSelectable(this.gos)?.(this.rootNode) ?? true;
+      this.applySelection(this.rootNode);
+    }
+    for (const node of this.allLoadedRows()) {
+      this.updateNodeSelectable(node);
+      this.applySelection(node);
+    }
   }
 
   private createRootNode(): RowNode {
@@ -733,8 +767,8 @@ export class ServerSideRowModel extends BeanStub implements NamedBean, IServerSi
     node.sourceRowIndex = index;
     node.setDataAndId(data, this.rowIdFor(data, index));
     this.positionNode(node, index, rowHeight);
-    this.applySelection(node);
     this.updateNodeSelectable(node);
+    this.applySelection(node);
     return node;
   }
 
@@ -918,8 +952,8 @@ export class ServerSideRowModel extends BeanStub implements NamedBean, IServerSi
     node.__lgrSsrmRoute = route;
     node.expanded = this.expandAllDefault === true || this.expandedRoutes.has(this.routeId(route));
     this.positionNode(node, index, rowHeight);
-    this.applySelection(node);
     this.updateNodeSelectable(node);
+    this.applySelection(node);
     return node;
   }
 
@@ -931,8 +965,8 @@ export class ServerSideRowModel extends BeanStub implements NamedBean, IServerSi
     node.sourceRowIndex = index;
     node.setDataAndId(data, this.rowIdFor(data, index));
     this.positionNode(node, index, rowHeight);
-    this.applySelection(node);
     this.updateNodeSelectable(node);
+    this.applySelection(node);
     return node;
   }
 
@@ -1041,9 +1075,9 @@ export class ServerSideRowModel extends BeanStub implements NamedBean, IServerSi
 
   private applySelection(node: RowNode): void {
     if (!node.id) return;
-    const selected = this.groupSelectionFor(node) ?? (this.selectionToggledIds.has(node.id)
+    const selected = node.selectable && (this.groupSelectionFor(node) ?? (this.selectionToggledIds.has(node.id)
       ? !this.selectionBaseline
-      : this.selectionBaseline);
+      : this.selectionBaseline));
     if (node.isSelected() === selected) return;
     this.selectionUpdateInProgress = true;
     // SSRM owns durable selection state. The generic selection service does not
@@ -1083,7 +1117,7 @@ export class ServerSideRowModel extends BeanStub implements NamedBean, IServerSi
   }
 
   private dispatchModelUpdated(): void {
-    this.eventSvc.dispatchEvent({
+    this.beans.syncSvc.onRowsRefreshed({
       type: 'modelUpdated',
       newPage: false,
       newPageSize: false,

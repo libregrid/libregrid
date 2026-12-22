@@ -13,7 +13,7 @@
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
-  "peerDependencies": { "ag-grid-community": ">=36.1.0 <37" },
+  "peerDependencies": { "ag-grid-community": ">=37.0.0 <38" },
   "dependencies": {
     "@libregrid/core": "^1.4.0",
     "@libregrid/pivot": "^1.4.0",

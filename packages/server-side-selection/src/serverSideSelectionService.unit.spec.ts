@@ -347,9 +347,9 @@ describe('ServerSideSelectionService unit behavior', () => {
     const column = { getColId: () => 'select' } as unknown as AgColumn;
 
     service.handleSelectionEvent(event, node, 'spaceKey', column);
-    expect(internals.inferNodeSelections).toHaveBeenLastCalledWith(node, true, true, 'spaceKey', column);
+    expect(internals.inferNodeSelections).toHaveBeenLastCalledWith(node, true, true, false, 'spaceKey', column);
     service.handleSelectionEvent(event, node, 'rowClicked');
-    expect(internals.inferNodeSelections).toHaveBeenLastCalledWith(node, true, true, 'rowClicked', undefined);
+    expect(internals.inferNodeSelections).toHaveBeenLastCalledWith(node, true, true, false, 'rowClicked', undefined);
   });
 
   it('reports a sole selection over the loaded rows', () => {

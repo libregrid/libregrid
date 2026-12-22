@@ -21,6 +21,7 @@ import {
  */
 export class ViewportRowModel extends BeanStub implements NamedBean {
   public beanName = 'rowModel' as const;
+  public refreshAfterChange(): void { this.updateViewportRange(); }
   public rootNode: RowNode | null = null;
   public readonly hierarchical = false;
 
@@ -57,6 +58,7 @@ export class ViewportRowModel extends BeanStub implements NamedBean {
   }
 
   public getRowNode(id: string): RowNode | undefined {
+    if (id === ROOT_NODE_ID) return this.rootNode ?? undefined;
     return [...this.rows.values()].find((node) => node.id === id);
   }
 
@@ -203,5 +205,14 @@ export class ViewportRowModel extends BeanStub implements NamedBean {
   private positionNode(node: RowNode, index: number, height: number): void { node.setRowHeight(height); node.setRowTop(index * height); node.setRowIndex(index); }
   private numberGridOption(key: 'viewportRowModelPageSize' | 'viewportRowModelBufferSize', fallback: number): number { const value = this.gos.get(key); return typeof value === 'number' && value >= 0 ? value : fallback; }
   private destroyDatasource(): void { this.datasource?.destroy?.(); this.datasource = undefined; }
-  private dispatchModelUpdated(): void { this.eventSvc.dispatchEvent({ type: 'modelUpdated', newPage: false, newPageSize: false, newData: true, keepRenderedRows: false, animate: false }); }
+  private dispatchModelUpdated(): void {
+    this.beans.syncSvc.onRowsRefreshed({
+      type: 'modelUpdated',
+      newPage: false,
+      newPageSize: false,
+      newData: true,
+      keepRenderedRows: false,
+      animate: false,
+    });
+  }
 }

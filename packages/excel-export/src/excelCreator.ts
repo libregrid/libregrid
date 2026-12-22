@@ -58,10 +58,8 @@ export class ExcelCreator extends BeanStub implements NamedBean, IExcelCreator {
     return new Blob([bytes.buffer as ArrayBuffer], { type: params?.mimeType ?? DEFAULT_MIME_TYPE });
   }
 
-  public exportDataAsExcel(params?: ExcelExportParams): void {
-    const blob = this.getDataAsExcel(params);
-    if (!blob) return;
-    downloadFile(resolveFileName(params?.fileName, this.beans.gridApi), blob);
+  public exportDataAsExcel(params?: ExcelExportParams, source: 'api' | 'ui' = 'api'): Promise<void> {
+    return this.download(() => this.getDataAsExcel(params), params?.fileName, source);
   }
 
   public getSheetDataForExcel(params?: ExcelExportParams): string {
@@ -94,10 +92,30 @@ export class ExcelCreator extends BeanStub implements NamedBean, IExcelCreator {
     return new Blob([bytes.buffer as ArrayBuffer], { type: params.mimeType ?? DEFAULT_MIME_TYPE });
   }
 
-  public exportMultipleSheetsAsExcel(params: ExcelExportMultipleSheetParams): void {
-    const blob = this.getMultipleSheetsAsExcel(params);
-    if (!blob) return;
-    downloadFile(resolveFileName(params.fileName, this.beans.gridApi), blob);
+  public exportMultipleSheetsAsExcel(params: ExcelExportMultipleSheetParams): Promise<void> {
+    return this.download(() => this.getMultipleSheetsAsExcel(params), params.fileName, 'api');
+  }
+
+  private async download(
+    create: () => Blob | undefined,
+    name: ExcelExportParams['fileName'],
+    source: 'api' | 'ui',
+  ): Promise<void> {
+    const { eventSvc, gridApi } = this.beans;
+    eventSvc.dispatchEvent({ type: 'exportStart', format: 'excel', source });
+    let fileName: string | undefined;
+    try {
+      const blob = create();
+      if (!blob) return;
+      const resolved = resolveFileName(name, gridApi);
+      downloadFile(resolved, blob);
+      fileName = resolved;
+    } finally {
+      eventSvc.dispatchEvent({
+        type: 'exportEnd', format: 'excel', source, success: fileName !== undefined,
+        ...(fileName !== undefined && { fileName }),
+      });
+    }
   }
 
   private extract(params: ExcelExportParams): ExtractedSheet {

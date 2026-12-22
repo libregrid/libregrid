@@ -9,10 +9,10 @@ Saving those changes to a backend remains your application’s responsibility.
 ## Install
 
 ```bash
-npm install "ag-grid-community@^36.3.0" @libregrid/batch-edit
+npm install "ag-grid-community@^37.0.0" @libregrid/batch-edit
 ```
 
-Requires `ag-grid-community >=36.1.0 <37` as a peer dependency.
+Requires `ag-grid-community >=37.0.0 <38` as a peer dependency.
 
 ## Usage
 

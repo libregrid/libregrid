@@ -85,6 +85,20 @@ function initPanel(api: ReturnType<typeof createApi>, params: Record<string, unk
 afterEach(() => document.body.replaceChildren());
 
 describe('ColumnsToolPanel', () => {
+  it('does not invoke optional API stubs for unregistered modules in deferred mode', () => {
+    const api = { ...createApi([createColumn({ id: 'name' })]), isModuleRegistered: () => false };
+    const panel = initPanel(api, { buttons: ['apply'] });
+    for (const event of ['columnPivotChanged', 'columnRowGroupChanged', 'columnValueChanged']) {
+      api.listeners.get(event)?.();
+    }
+    expect(panel.getGui().querySelector('.lgr-columns-drop-zone')).toBeNull();
+    expect(panel.getGui().textContent).not.toContain('Pivot Mode');
+    expect(api.getPivotColumns).not.toHaveBeenCalled();
+    expect(api.getValueColumns).not.toHaveBeenCalled();
+    expect(api.getRowGroupColumns).not.toHaveBeenCalled();
+    panel.destroy();
+  });
+
   it('filters suppressed columns and toggles visibility from its checkbox', () => {
     const athlete = createColumn({ id: 'athlete', headerName: 'Athlete', toolPanelClass: ['custom-row'] });
     const hidden = createColumn({ id: 'secret', suppress: true });

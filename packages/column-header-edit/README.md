@@ -8,10 +8,10 @@ column state so your application can save and restore a user’s preferred label
 ## Install
 
 ```bash
-npm install "ag-grid-community@^36.3.0" @libregrid/column-header-edit
+npm install "ag-grid-community@^37.0.0" @libregrid/column-header-edit
 ```
 
-Requires `ag-grid-community >=36.1.0 <37` as a peer dependency. The
+Requires `ag-grid-community >=37.0.0 <38` as a peer dependency. The
 "Edit Column Name" menu entry requires `@libregrid/menu`
 (`ColumnMenuModule`). Register both modules for the UI shown below.
 

@@ -70,15 +70,15 @@ const columnDefs: ColDef<Row>[] = [
     headerName: '% of Total',
     showValuesAs: 'percentOfGrandTotal',
     type: 'numericColumn',
-    minWidth: 120,
+    minWidth: 160,
     valueFormatter: (params) =>
       params.value == null ? '' : `${(Number(params.value) * 100).toFixed(1)}%`,
   },
 ];
 const gridOptions: GridOptions<Row> = {
-  defaultColDef: { flex: 1, minWidth: 120 },
+  defaultColDef: { flex: 1, minWidth: 120, cellStyle: { alignContent: 'center' } },
   groupDefaultExpanded: 1,
-  autoGroupColumnDef: { headerName: 'Location', minWidth: 240 },
+  autoGroupColumnDef: { headerName: 'Location', minWidth: 210 },
   groupTotalRow: 'bottom',
   grandTotalRow: 'bottom',
   suppressAggFuncInHeader: true,

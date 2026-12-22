@@ -6,6 +6,37 @@ same `ag-grid-angular`, same grid options. You swap only the module registration
 
 LibreGrid is an independent open-source project. It is not affiliated with AG Grid Ltd.
 
+## Upgrading from AG Grid 36
+
+Upgrade all LibreGrid packages to 2.x together. Use the same version of
+`ag-grid-community` and its framework wrapper. The release targets 37.0.0.
+Charts and sparklines use `ag-charts-community` 15.x.
+
+| Application | AG Grid | LibreGrid | TypeScript |
+| --- | --- | --- | --- |
+| Angular 20 | 36.x | 1.x | Follow your Angular minor version |
+| Angular 21 | 37.x | 2.x | 5.9.3 |
+| Angular 22 | 37.x | 2.x | 6.0.x |
+| Plain TypeScript | 37.x | 2.x | 5.9.3 or newer |
+
+Match Material and CDK to the Angular major. Check
+[Angular’s compiler requirements](https://angular.dev/reference/versions) and
+[AG Grid’s Angular support table](https://www.ag-grid.com/angular-data-grid/compatibility/)
+before upgrading. Applications using only framework-neutral packages can omit Angular.
+
+- Await `exportDataAsExcel`, `exportMultipleSheetsAsExcel` and CSV downloads.
+  Use `exportEnd.success` to distinguish a completed export from a cancelled one.
+- When restoring grid state, register `CalculatedColumnsModule` for saved
+  calculated and duplicate columns. Legacy calculated entries still load.
+  Check for `type === 'duplicate'` before reading formula properties.
+- Set `miniFilterCaseSensitive` on the Set Filter to control the search box
+  independently of the filter’s value matching.
+- For server-side and viewport data, use `ROOT_NODE_ID` to look up the root
+  through `api.getRowNode()`. Review selection after refreshing data.
+
+Review the [AG Grid 37 upgrade guide](https://www.ag-grid.com/javascript-data-grid/upgrading-to-ag-grid-37/)
+for further changes to grid options, keyboard shortcuts and events.
+
 ## The five-minute migration
 
 Before:
@@ -102,7 +133,7 @@ LibreGrid-only packages with no Enterprise equivalent:
 - The grid instance, its options, events and API are `ag-grid-community`'s own. Nothing is forked.
 - Module names match Enterprise's names. Code that checks `ModuleName` or registers
   modules by name keeps working.
-- Version compatibility follows Community. LibreGrid peers on `ag-grid-community >=36.1.0 <37`.
+- Version compatibility follows Community. LibreGrid peers on `ag-grid-community >=37.0.0 <38`.
   Every package ships a generated `VERSION` pinned to the installed Community version.
 
 ## What differs
@@ -122,9 +153,17 @@ unimplemented or partially implemented option, with a written rationale. The
 [gap list](../parity/gap-list.md) summarizes them. Read the gap list before
 you plan a migration. It helps you judge whether LibreGrid covers your usage.
 
+## Upgrading from AG Grid 36
+
+Upgrade all LibreGrid packages together. Use AG Grid Community 37 and match
+the Angular wrapper to the same version. For charts and sparklines, install
+AG Charts Community 15. Applications staying on AG Grid 36 should keep
+LibreGrid 1.x. Follow the [AG Grid 37 upgrade guide](https://www.ag-grid.com/javascript-data-grid/upgrading-to-ag-grid-37/)
+for changes to your application code.
+
 ## Versioning and releases
 
 - LibreGrid packages are versioned in lockstep. `@libregrid/core` is a regular dependency,
   never a peer. It must resolve to one copy in your app.
-- Keep `ag-grid-community` inside `>=36.1.0 <37`. A conformance matrix runs in CI against
-  every supported Community release.
+- Keep `ag-grid-community` inside `>=37.0.0 <38`. CI runs conformance tests
+  against the pinned Community version.

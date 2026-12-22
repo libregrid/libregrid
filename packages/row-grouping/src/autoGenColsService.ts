@@ -1,3 +1,4 @@
+import type { BeanCollection, _ReactionSlot } from 'ag-grid-community';
 import {
   AgColumn,
   BeanStub,
@@ -44,12 +45,49 @@ import {
  */
 export class AutoGenColsService extends BeanStub implements IAutoColService, NamedBean {
   beanName = 'autoColSvc' as const;
+  public getKeptCols(build: Parameters<IAutoColService['getKeptCols']>[0], extra: readonly AgColumn[] | null): Set<AgColumn> {
+    return new Set([...build.columns, ...(extra ?? []), ...this.columns]);
+  }
+  public onHeaderNameChanged(): void { this.updateColumns(); }
+  public applyAutoGroupColumnDef(): void { this.updateColumns(); }
+  public applyColDefState(source: ColumnEventType): void {
+    for (const col of this.columns) col.applyColDefState(col.getColDef().hide, source);
+  }
+  public updateColumnVisibility(): void { this.syncHiddenColumns('api'); }
+  public getTooltipColDef(column: AgColumn): ColDef { return column.getColDef(); }
+
+  public optionReactions!: _ReactionSlot;
+  public wireBeans(beans: BeanCollection): void {
+    this.optionReactions = beans.syncSvc.reactions.add({ refresh: ['autoGroupColumnDef', 'groupDisplayType', 'groupHideColumnsUntilExpanded'] }, ['columns']);
+  }
 
   public columns: AgColumn[] = [];
 
   private wasHiding = false;
 
+  /** Community 37 inserts an empty columnheader per group row above a
+   * spanning auto column. Only the spanning header has a meaningful label. */
+  private syncSpanningHeaders(): void {
+    const headers = this.beans.ctrlsSvc?.getHeaderRowContainerCtrl();
+    if (!headers) return;
+    for (const column of this.columns) {
+      const cell = headers.getHtmlElementForColumnHeader(column);
+      if (!cell?.classList.contains('ag-header-span-height')) continue;
+      const index = cell.getAttribute('aria-colindex');
+      if (!index) continue;
+      const padding = cell.closest('.ag-header')?.querySelectorAll(
+        '.ag-header-aria-cell:empty[aria-colindex="' + index + '"]',
+      );
+      padding?.forEach(element => element.setAttribute('aria-hidden', 'true'));
+    }
+  }
+
   public postConstruct(): void {
+    this.addManagedEventListeners({
+      gridReady: () => this.syncSpanningHeaders(),
+      virtualColumnsChanged: () => this.syncSpanningHeaders(),
+      displayedColumnsChanged: () => this.syncSpanningHeaders(),
+    });
     this.addManagedEventListeners({
       columnRowGroupChanged: (event) => {
         const source = (event as { source?: ColumnEventType }).source ?? 'api';
@@ -104,7 +142,7 @@ export class AutoGenColsService extends BeanStub implements IAutoColService, Nam
   }
 
   public updateColumns(
-    _event: PropertyChangedEvent | PropertyValueChangedEvent<keyof GridOptions>,
+    _event?: PropertyChangedEvent | PropertyValueChangedEvent<keyof GridOptions>,
   ): void {
     if (this.columns.length === 0) return;
     const defs = this.createColDefs();
@@ -134,7 +172,7 @@ export class AutoGenColsService extends BeanStub implements IAutoColService, Nam
     return (this.beans.rowGroupColsSvc?.columns.length ?? 0) > 0;
   }
 
-  private isHidingUntilExpanded(): boolean {
+  public isHidingUntilExpanded(): boolean {
     return (
       !!this.gos.get('groupHideColumnsUntilExpanded') &&
       this.isMultipleColumns() &&

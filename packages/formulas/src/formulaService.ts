@@ -1,3 +1,4 @@
+import type { BeanCollection, RowNode, _ReactionSlot } from 'ag-grid-community';
 import {
   BeanStub,
   type AgColumn,
@@ -75,6 +76,21 @@ const AST_CACHE_LIMIT = 2048;
  */
 export class FormulaService extends BeanStub implements IFormulaService, NamedBean {
   public readonly beanName = 'formula' as const;
+  public hasFormulaColumns(): boolean {
+    return this.active || this.beans.colModel.colDefList.some((column) => column.isCalculated());
+  }
+  public refreshForColChanges(): void { this.onColsRefreshed(); }
+  public onRowDataChanged(node: RowNode, refresh: boolean): void {
+    this.refreshRow(node);
+    if (refresh) this.refreshFormulas(true);
+  }
+  public onRowsDataChanged(): void { this.refreshFormulas(false); }
+  public onRowsRefreshed(): void { this.formatGen++; }
+
+  public optionReactions!: _ReactionSlot;
+  public wireBeans(beans: BeanCollection): void {
+    this.optionReactions = beans.syncSvc.reactions.add({ refresh: ['formulaDataSource'] }, ['rows']);
+  }
 
   /** Per-cell formulas active (drives Community's soft-filter + error display paths). */
   public active = false;

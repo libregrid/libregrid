@@ -10,6 +10,26 @@ const grids: GridApi[] = [];
 afterEach(() => { while (grids.length) grids.pop()?.destroy(); document.body.replaceChildren(); });
 
 describe('PivotModule integration', () => {
+  it('sorts pivot groups by axis and keeps repeated child labels distinct', () => {
+    const api = createGrid(document.body.appendChild(document.createElement('div')), {
+      pivotMode: true,
+      columnDefs: [
+        { field: 'country', rowGroup: true },
+        { field: 'year', pivot: true, pivotSort: 'desc' },
+        { field: 'quarter', pivot: true },
+        { field: 'sales', aggFunc: 'sum' },
+      ],
+      rowData: [
+        { country: 'UK', year: 2025, quarter: 'Q1', sales: 10 },
+        { country: 'UK', year: 2026, quarter: 'Q1', sales: 20 },
+      ],
+    });
+    grids.push(api);
+    const results = api.getPivotResultColumns()!;
+    expect(results.map(col => col.getColDef().pivotKeys)).toEqual([['2026', 'Q1'], ['2025', 'Q1']]);
+    expect(results[0]!.getOriginalParent()?.getGroupId()).not.toBe(results[1]!.getOriginalParent()?.getGroupId());
+  });
+
   it('distributes a nested pivot edit only to matching leaves', async () => {
     const host = document.body.appendChild(document.createElement('div'));
     const api = createGrid(host, {

@@ -9,10 +9,10 @@ responses, detects stale proposals, and lets your application control when to ap
 ## Install
 
 ```bash
-npm install "ag-grid-community@^36.3.0" @libregrid/ai-client @libregrid/ai-toolkit
+npm install "ag-grid-community@^37.0.0" @libregrid/ai-client @libregrid/ai-toolkit
 ```
 
-Requires `ag-grid-community >=36.1.0 <37`. Register `AiToolkitModule` so
+Requires `ag-grid-community >=37.0.0 <38`. Register `AiToolkitModule` so
 the client can inspect the grid's live schema. The client itself is a function
 API and has no module to register.
 

@@ -9,10 +9,10 @@ your backend performs the query and returns rows and counts.
 ## Install
 
 ```bash
-npm install "ag-grid-community@^36.3.0" @libregrid/server-side-row-model
+npm install "ag-grid-community@^37.0.0" @libregrid/server-side-row-model
 ```
 
-Requires `ag-grid-community >=36.1.0 <37` as a peer dependency.
+Requires `ag-grid-community >=37.0.0 <38` as a peer dependency.
 `@libregrid/row-grouping` and `@libregrid/pivot` are installed automatically.
 
 ## Usage

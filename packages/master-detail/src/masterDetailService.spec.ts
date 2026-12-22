@@ -1,3 +1,4 @@
+import { STAGE_MAP } from '@libregrid/core';
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi } from 'vitest';
 import type { RowNode } from 'ag-grid-community';
@@ -78,7 +79,8 @@ describe('MasterDetailService', () => {
     const listener = vi.fn();
     bean.addEventListener('masterChanged', listener);
     gos.set('isRowMaster', () => false);
-    expect(refreshModel).toHaveBeenCalledWith({ step: 'map' });
+    bean.applyOptions();
+    expect(refreshModel).toHaveBeenCalledWith({ step: STAGE_MAP });
     await Promise.resolve();
     expect(listener).toHaveBeenCalledTimes(1);
   });

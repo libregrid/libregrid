@@ -41,10 +41,4 @@ export class ChangedPathFactory extends BeanStub implements NamedBean, IChangedP
     // conservative and ensures computed/derived columns also refresh.
     return new RowsPath();
   }
-
-  ensureRowsPath(params: Parameters<IChangedPathFactory['ensureRowsPath']>[0]): ChangedPath | undefined {
-    // GroupStage rebuilds the hierarchy; leaving the path unset requests a full
-    // traversal in Community's downstream stages instead of skipping new groups.
-    return params.changedPath;
-  }
 }

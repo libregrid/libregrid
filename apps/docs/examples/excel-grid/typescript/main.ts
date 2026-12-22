@@ -37,18 +37,19 @@ let gridApi: GridApi | undefined;
 function ready(api: GridApi): void {
   gridApi = api;
 }
-function exportSingle(): void {
-  gridApi?.exportDataAsExcel({ fileName: 'trades.xlsx', sheetName: 'Trades' });
+async function exportSingle(): Promise<void> {
+  if (!gridApi) return;
+  await gridApi.exportDataAsExcel({ fileName: 'trades.xlsx', sheetName: 'Trades' });
   status = 'Downloaded trades.xlsx';
   render();
 }
-function exportMultiple(): void {
+async function exportMultiple(): Promise<void> {
   if (!gridApi || !scoresApi) return;
   const sheets = [
     gridApi.getSheetDataForExcel({ sheetName: 'Trades' }),
     scoresApi.getSheetDataForExcel({ sheetName: 'Scores' }),
   ];
-  gridApi.exportMultipleSheetsAsExcel({
+  await gridApi.exportMultipleSheetsAsExcel({
     data: sheets.filter((sheet): sheet is string => sheet !== undefined),
     fileName: 'multi.xlsx',
   });
@@ -59,12 +60,16 @@ function render(): void {
   document.querySelector('#status-status')!.textContent = status == null ? '' : String(status);
 }
 document.querySelector('#action-0')!.addEventListener('click', () => {
-  exportSingle();
-  render();
+  exportSingle().catch(() => {
+    status = 'Could not export workbook.';
+    render();
+  });
 });
 document.querySelector('#action-1')!.addEventListener('click', () => {
-  exportMultiple();
-  render();
+  exportMultiple().catch(() => {
+    status = 'Could not export workbook.';
+    render();
+  });
 });
 createGrid(document.querySelector<HTMLElement>('#grid')!, {
   ...gridOptions,

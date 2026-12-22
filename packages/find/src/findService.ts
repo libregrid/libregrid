@@ -1,3 +1,4 @@
+import type { BeanCollection, _ReactionSlot } from 'ag-grid-community';
 import { BeanStub, type Column, type FindCellValueParams, type FindMatch, type FindPart, type FindState, type GridApi, type IFindService, type IRowNode, type NamedBean } from 'ag-grid-community';
 
 type FindColumn = Column & { getColDef(): { getFindText?: (params: object) => string | null; field?: string }; getId(): string };
@@ -17,6 +18,14 @@ interface MatchEntry { match: FindMatch; count: number; text?: string; }
 /** The `findSvc` rendering seam plus the public Find API. */
 export class FindService extends BeanStub implements IFindService, NamedBean {
   public beanName = 'findSvc' as const;
+  public applyOptions(): void { this.refresh(false); }
+  public onRowsDataChanged(): void { this.refresh(true); }
+  public onPinsDrawn(): void { if (this.search()) this.refresh(true); }
+  public optionReactions!: _ReactionSlot;
+  public wireBeans(beans: BeanCollection): void {
+    this.optionReactions = beans.syncSvc.reactions.add({ refresh: ['findSearchValue', 'findOptions'] });
+  }
+
   public totalMatches = 0;
   public activeMatch: FindMatch | undefined;
   private entries: MatchEntry[] = [];
@@ -24,7 +33,6 @@ export class FindService extends BeanStub implements IFindService, NamedBean {
 
   public postConstruct(): void {
     this.refresh(false);
-    this.addManagedPropertyListeners(['findSearchValue', 'findOptions'], () => this.refresh(false));
     this.addManagedEventListeners({ modelUpdated: () => this.refresh(true), displayedColumnsChanged: () => this.refresh(true), rowDataUpdated: () => this.refresh(true), paginationChanged: () => this.refresh(true) });
   }
   public isMatch(node: IRowNode, column: Column | null): boolean { return this.getNumMatches(node, column) > 0; }

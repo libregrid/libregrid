@@ -24,42 +24,51 @@ function sectionFor(changelog, target) {
   const start = lines.findIndex((line) => line.trim() === `## ${target}`);
   if (start === -1) return null;
   const end = lines.findIndex((line, i) => i > start && /^## /.test(line));
-  const body = lines.slice(start + 1, end === -1 ? lines.length : end).join('\n').trim();
+  const body = lines
+    .slice(start + 1, end === -1 ? lines.length : end)
+    .join('\n')
+    .trim();
   return body || null;
 }
 
 // A section that is only "Updated dependencies" adds no signal to the notes.
 function isDependencyOnly(body) {
-  return body
-    .split('\n')
-    .every((line) => {
-      const trimmed = line.trim();
-      return (
-        !trimmed ||
-        trimmed.startsWith('### Patch Changes') ||
-        trimmed.startsWith('### Minor Changes') ||
-        trimmed.startsWith('### Major Changes') ||
-        trimmed.startsWith('- Updated dependencies') ||
-        trimmed.startsWith('- @libregrid/')
-      );
-    });
+  return body.split('\n').every((line) => {
+    const trimmed = line.trim();
+    return (
+      !trimmed ||
+      trimmed.startsWith('### Patch Changes') ||
+      trimmed.startsWith('### Minor Changes') ||
+      trimmed.startsWith('### Major Changes') ||
+      trimmed.startsWith('- Updated dependencies') ||
+      trimmed.startsWith('- @libregrid/')
+    );
+  });
 }
 
-const parts = [];
+const parts = new Set();
 for (const name of fixedPackages) {
   const dir = name.replace('@libregrid/', '');
-  const body = sectionFor(readFileSync(join(root, 'packages', dir, 'CHANGELOG.md'), 'utf8'), version);
+  const body = sectionFor(
+    readFileSync(join(root, 'packages', dir, 'CHANGELOG.md'), 'utf8'),
+    version,
+  );
   if (!body) continue;
   const cleaned = body
+    .split(/(?=^### )/m)
+    .filter((section) => !isDependencyOnly(section))
+    .join('')
     .split('\n')
     .filter((line) => !/^- @libregrid\/\S+@\d/.test(line.trim()))
     .join('\n')
     .trim();
-  if (cleaned && !isDependencyOnly(cleaned)) parts.push(cleaned);
+  if (cleaned) parts.add(cleaned);
 }
 
-const notes = parts.length
-  ? parts.join('\n\n---\n\n')
+const notes = parts.size
+  ? [...parts]
+      .sort((a, b) => Number(b.startsWith('### Major')) - Number(a.startsWith('### Major')))
+      .join('\n\n---\n\n')
   : 'Maintenance release. See the per-package CHANGELOG files for details.';
 
 console.log(`## LibreGrid ${version}\n\n${notes}\n`);

@@ -145,7 +145,7 @@ The seams we build on are marked in Community's source:
 
 Using them is **legal** (they are MIT) but **unstable**. Three consequences, all mandatory:
 
-1. **Narrow peer range.** Every package declares `"ag-grid-community": ">=36.1.0 <37"`. Never widen this speculatively.
+1. **Narrow peer range.** Every package declares `"ag-grid-community": ">=37.0.0 <38"`. Never widen this speculatively.
 2. **Version lock-step.** `moduleRegistry` enforces that our module's `version` matches Community's **major.minor**. Every Community minor release requires an LibreGrid compatibility release. See `standards.md` §Version single-source.
 3. **Conformance matrix is the tripwire.** Phase 0 Task 0.7 builds it; run it on demand against the supported range. A Community release that breaks a seam must fail before we widen the peer range.
 

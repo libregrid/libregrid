@@ -305,6 +305,73 @@ describe('CalculatedColumnsModule (integration)', () => {
     expect(menuItemLabels()).not.toContain('Remove Calculated Column');
   });
 
+  it('restores duplicate and legacy calculated entries together and preserves independent state', async () => {
+    const copy = { colId: 'copy', type: 'duplicate', created: true, sourceColId: 'a' };
+    const grid = await makeGrid({
+      initialState: { userColumns: [
+        copy,
+        { colId: 'extra', created: true, properties: [{ property: 'calculatedExpression', value: '[a] + 1' }] },
+      ] },
+    });
+    expect(grid.getColumn('copy')?.isDuplicate()).toBe(true);
+    expect(grid.getAllDisplayedColumns().slice(0, 2).map(col => col.getColId())).toEqual(['a', 'copy']);
+    expect(cellText(0, 'copy')).toBe('10');
+    expect(cellText(0, 'extra')).toBe('11');
+    grid.applyColumnState({ state: [{ colId: 'copy', width: 275 }] });
+    const state = grid.getColumnState();
+    grid.resetColumnState();
+    expect(grid.getColumn('copy')).toBeNull();
+    expect(grid.applyColumnState({ state, applyOrder: true })).toBe(true);
+    expect(grid.getColumn('copy')?.getActualWidth()).toBe(275);
+    expect(grid.getColumn('a')?.getActualWidth()).not.toBe(275);
+    expect(grid.getState().userColumns).toContainEqual(copy);
+    expect(grid.getColumn('extra')?.isCalculated()).toBe(true);
+  });
+
+  it('restores copies with their source group even when calculations are disabled', async () => {
+    const grid = await makeGrid({
+      calculatedColumns: false,
+      columnDefs: [{ groupId: 'numbers', children: [{ field: 'a' }, { field: 'b' }] }, { field: 'c' }],
+      initialState: { userColumns: [
+        { colId: 'copy', type: 'duplicate', created: true, sourceColId: 'a' },
+        { colId: 'other', type: 'duplicate', created: true, sourceColId: 'c' },
+      ] },
+    });
+    expect(grid.getColumn('copy')?.getOriginalParent()?.getGroupId()).toBe('numbers');
+    expect(cellText(0, 'copy')).toBe('10');
+    expect(cellText(0, 'other')).toBe('2');
+    grid.setGridOption('columnDefs', [{ field: 'a', valueGetter: () => 45 }, { field: 'c' }]);
+    await vi.waitFor(() => expect(cellText(0, 'copy')).toBe('45'));
+  });
+
+  it('retains missing sources as #REF! and resolves them on a later definition update', async () => {
+    const copy = { colId: 'copy', type: 'duplicate', created: true, sourceColId: 'missing', parentGroupId: 'g' };
+    const grid = await makeGrid({
+      columnDefs: [{ groupId: 'g', children: [{ field: 'a' }] }],
+      initialState: { userColumns: [copy] },
+    });
+    expect(cellText(0, 'copy')).toBe('#REF!');
+    expect(grid.getColumn('copy')?.getOriginalParent()?.getGroupId()).toBe('g');
+    expect(grid.getState().userColumns).toContainEqual(copy);
+    grid.setGridOption('columnDefs', [{ colId: 'missing', field: 'b' }]);
+    await vi.waitFor(() => expect(cellText(0, 'copy')).toBe('4'));
+  });
+
+  it('parks a created column on reset and restores its expression and position from column state', async () => {
+    const grid = await makeGrid();
+    await openColumnMenu('a');
+    clickMenuItem('Add Calculated Column');
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    typeExpression('[a] - [c]');
+    await vi.waitFor(() => expect(cellText(0, 'lgr-calc-1')).toBe('8'));
+    const state = grid.getColumnState();
+    grid.resetColumnState();
+    expect(grid.getColumn('lgr-calc-1')).toBeNull();
+    expect(grid.applyColumnState({ state, applyOrder: true })).toBe(true);
+    expect(grid.getColumnState().map(col => col.colId)).toEqual(state.map(col => col.colId));
+    await vi.waitFor(() => expect(cellText(0, 'lgr-calc-1')).toBe('8'));
+  });
+
   it('round-trips created columns through Grid State', async () => {
     const grid = await makeGrid();
     await openColumnMenu('a');

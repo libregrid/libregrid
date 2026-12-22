@@ -1,4 +1,5 @@
 import { Component, ChangeDetectionStrategy, signal } from '@angular/core';
+import { ANGULAR_INSTALL, INSTALL_NOTICE } from '../docs/installation';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -13,8 +14,8 @@ interface FeatureCard {
 const FEATURES: FeatureCard[] = [
   {
     icon: 'swap_horiz',
-    title: 'Drop-in replacement',
-    desc: 'Swap Enterprise imports for @libregrid equivalents. Same grid options, same API contracts — your code barely changes.',
+    title: 'Familiar grid APIs',
+    desc: 'Keep your AG Grid Community instance and register the LibreGrid modules your application uses.',
   },
   {
     icon: 'lock_open',
@@ -29,11 +30,11 @@ const FEATURES: FeatureCard[] = [
   {
     icon: 'integration_instructions',
     title: 'Not a fork',
-    desc: 'Built on stock ag-grid-community. Install both packages and keep your existing grid instance and events.',
+    desc: 'AG Grid Community handles rendering and events. LibreGrid adds features through the grid module registry.',
   },
 ];
 
-const INSTALL_COMMAND = 'npm install ag-grid-community @libregrid/angular @libregrid/row-grouping';
+
 
 @Component({
   selector: 'lgr-overview',
@@ -102,7 +103,8 @@ const INSTALL_COMMAND = 'npm install ag-grid-community @libregrid/angular @libre
 
     .install code {
       flex: 1 1 auto;
-      white-space: nowrap;
+      white-space: normal;
+      overflow-wrap: anywhere;
       border: none;
       background: transparent;
       font-size: 0.9rem;
@@ -221,7 +223,12 @@ const INSTALL_COMMAND = 'npm install ag-grid-community @libregrid/angular @libre
       </div>
 
       <!-- Install -->
-      <h2>Install it like any other package</h2>
+      <h2>Use LibreGrid 2 with AG Grid 37</h2>
+      <p>
+        @if (installNotice) { <strong>{{ installNotice }}</strong> }
+        Use Angular 21 or newer. For Angular 20, keep AG Grid 36 and LibreGrid 1.x.
+        <a routerLink="/getting-started" fragment="upgrading">Read the upgrade steps</a>
+      </p>
       <div class="install">
         <span class="prompt">$</span>
         <code>{{ installCommand }}</code>
@@ -294,7 +301,8 @@ const INSTALL_COMMAND = 'npm install ag-grid-community @libregrid/angular @libre
 })
 export class Overview {
   protected readonly FEATURES = FEATURES;
-  protected readonly installCommand = INSTALL_COMMAND;
+  protected readonly installCommand = ANGULAR_INSTALL;
+  protected readonly installNotice = INSTALL_NOTICE;
   protected readonly copied = signal(false);
 
   protected copyInstall(): void {
@@ -303,9 +311,9 @@ export class Overview {
       setTimeout(() => this.copied.set(false), 1600);
     };
     if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(INSTALL_COMMAND).then(done).catch(() => fallbackCopy(INSTALL_COMMAND, done));
+      navigator.clipboard.writeText(this.installCommand).then(done).catch(() => fallbackCopy(this.installCommand, done));
     } else {
-      fallbackCopy(INSTALL_COMMAND, done);
+      fallbackCopy(this.installCommand, done);
     }
   }
 }

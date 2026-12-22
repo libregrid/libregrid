@@ -39,6 +39,8 @@ describe('ColumnsToolPanelModule', () => {
     api.openToolPanel('columns');
     const panel = api.getToolPanelInstance('columns') as ColumnsToolPanel | undefined;
     expect(panel).toBeInstanceOf(ColumnsToolPanel);
+    expect(panel?.getGui().textContent).not.toContain('Pivot Mode');
+    expect(panel?.getGui().querySelector('[data-function-kind="pivot"]')).toBeNull();
     const countryCheckbox = panel?.getGui().querySelector<HTMLInputElement>('input[type="checkbox"]');
     expect(countryCheckbox).not.toBeNull();
     countryCheckbox!.checked = false;

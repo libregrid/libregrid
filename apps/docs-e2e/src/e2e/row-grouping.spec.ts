@@ -46,6 +46,27 @@ test.describe('Row Grouping', () => {
     ).toBeVisible();
   });
 
+  for (const width of [1280, 390]) {
+    test.describe('Totals at ' + width + 'px', () => {
+      test.use({ viewport: { width, height: 900 } });
+
+      test('keeps the full percentage heading visible', async ({ page }) => {
+        const grid = page.getByTestId('row-grouping-grid');
+        await page.evaluate(() => document.fonts.ready);
+        await grid.locator('.ag-grid-viewport').evaluate((el) => {
+          el.scrollLeft = el.scrollWidth;
+        });
+        const heading = grid.locator('[col-id="salesShare"] .ag-header-cell-text');
+        await heading.evaluate((el) =>
+          el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }),
+        );
+        await expect(heading).toBeInViewport({ ratio: 1 });
+        await expect(heading).toHaveText('% of Total');
+        expect(await heading.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      });
+    });
+  }
+
   test('total rows render at the bottom of expanded groups and at the grid end', async ({ page }) => {
     // groupTotalRow: 'bottom' → each expanded country group gets a footer.
     const usFooter = page.locator('.ag-row[row-id="rowGroupFooter_ROOT_NODE_ID-country-United States"]');

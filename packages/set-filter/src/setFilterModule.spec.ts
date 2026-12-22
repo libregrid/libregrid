@@ -197,17 +197,17 @@ describe('SetFilterModule', () => {
     expect(filter.getGui().childElementCount).toBe(0);
   });
 
-  it('applies case sensitivity and fires one changed event for one bulk selection', () => {
+  it.each([true, false])('uses the independent miniFilterCaseSensitive flag (%s) for searches', (miniFilterCaseSensitive) => {
     const filter = new SetFilter();
     const changed = vi.fn();
     filter.init({
-      values: ['UK', 'us'], caseSensitive: true,
+      values: ['UK', 'us'], caseSensitive: true, miniFilterCaseSensitive,
       api: { forEachLeafNode: () => undefined }, context: undefined, colDef: {}, column: {} as never,
       getValue: () => null, doesRowPassOtherFilter: () => true, rowModel: {} as never,
       filterChangedCallback: changed, filterModifiedCallback: () => undefined,
     });
     filter.setMiniFilter('u');
-    expect(filter.getGui().querySelectorAll('.lgr-set-filter-value')).toHaveLength(1);
+    expect(filter.getGui().querySelectorAll('.lgr-set-filter-value')).toHaveLength(miniFilterCaseSensitive ? 1 : 2);
     const selectAll = filter.getGui().querySelector<HTMLInputElement>('[aria-label="Select all filtered values"]')!;
     selectAll.checked = false;
     selectAll.dispatchEvent(new Event('change'));

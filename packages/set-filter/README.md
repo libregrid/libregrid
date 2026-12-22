@@ -9,10 +9,10 @@ callback for server-backed data.
 ## Install
 
 ```bash
-npm install "ag-grid-community@^36.3.0" @libregrid/set-filter
+npm install "ag-grid-community@^37.0.0" @libregrid/set-filter
 ```
 
-Requires `ag-grid-community >=36.1.0 <37` as a peer dependency.
+Requires `ag-grid-community >=37.0.0 <38` as a peer dependency.
 
 ## Usage
 

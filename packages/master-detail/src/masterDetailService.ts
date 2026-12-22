@@ -1,3 +1,5 @@
+import type { BeanCollection, _ReactionSlot } from 'ag-grid-community';
+import { STAGE_MAP } from '@libregrid/core';
 import {
   BeanStub,
   RowNode,
@@ -6,7 +8,7 @@ import {
   type DetailGridInfo,
   type IMasterDetailService,
   type NamedBean,
-  type RefreshModelParams,
+  type _RefreshModelParams as RefreshModelParams,
   type RowCtrl,
 } from 'ag-grid-community';
 
@@ -24,6 +26,13 @@ export class MasterDetailService
   implements IMasterDetailService, NamedBean
 {
   public beanName = 'masterDetailSvc' as const;
+  public applyOptions(): void { this.onMasterOptionsChanged(); }
+  public onRowDataChanged(node: RowNode): void { this.setMaster(node, false, true); }
+  public optionReactions!: _ReactionSlot;
+  public wireBeans(beans: BeanCollection): void {
+    this.optionReactions = beans.syncSvc.reactions.add({ refresh: ['masterDetail', 'isRowMaster'] }, ['rows']);
+  }
+
   public readonly store: Record<string, DetailGridInfo | undefined> = Object.create(null);
   private readonly cache = new Map<string, CachedDetail>();
   private masterChangedPending = false;
@@ -35,9 +44,7 @@ export class MasterDetailService
       displayedRowsChanged: syncAria,
       // A removed master row can change the answer of `hasExpandableMasterRows`.
       rowDataUpdated: () => this.notifyMasterChanged(),
-      storeUpdated: () => this.notifyMasterChanged(),
     });
-    this.addManagedPropertyListeners(['masterDetail', 'isRowMaster'], () => this.onMasterOptionsChanged());
     syncAria();
   }
 
@@ -79,7 +86,7 @@ export class MasterDetailService
   /** `isRowMaster` and `masterDetail` decide which rows are master rows: set the flags again. */
   private onMasterOptionsChanged(): void {
     const csrm = _getClientSideRowModel(this.beans);
-    if (csrm) csrm.refreshModel({ step: 'map' });
+    if (csrm) csrm.refreshModel({ step: STAGE_MAP });
     this.notifyMasterChanged();
   }
 

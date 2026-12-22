@@ -41,7 +41,7 @@ function makeService(gridOptions: Record<string, unknown> = {}, extraBeans: Reco
   const gridApi = makeApi();
   const harness = makeBeanHarness(ColumnHeaderEditService, {
     gridOptions: gridOptions as never,
-    beans: { eRootDiv, gridApi, ...extraBeans },
+    beans: { eRootDiv, gridApi, ctrlsSvc: { getHeaderRowContainerCtrl: () => undefined }, ...extraBeans },
   });
   return { bean: harness.bean, eRootDiv, gridApi, destroy: harness.destroy };
 }

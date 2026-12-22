@@ -119,6 +119,8 @@ jobs:
         run: npx vitest run --coverage --reporter verbose
       - name: Build
         run: npx nx run-many -t build
+      - name: Build Angular 21 and 22 consumers from npm tarballs
+        run: npm run check:angular
       - name: Bundle budget check
         run: npm run check:budgets
 

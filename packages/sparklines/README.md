@@ -9,10 +9,10 @@ Rendering uses `ag-charts-community`.
 ## Install
 
 ```bash
-npm install "ag-grid-community@^36.3.0" "ag-charts-community@^14.1.0" @libregrid/sparklines
+npm install "ag-grid-community@^37.0.0" "ag-charts-community@^15.0.0" @libregrid/sparklines
 ```
 
-Requires `ag-grid-community >=36.1.0 <37` and `ag-charts-community` as peer
+Requires `ag-grid-community >=37.0.0 <38` and `ag-charts-community` as peer
 dependencies.
 
 ## Usage

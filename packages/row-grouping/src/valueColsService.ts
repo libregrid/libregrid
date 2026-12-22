@@ -1,8 +1,4 @@
-import {
-  BeanStub,
-  _dispatchColumnChangedEvent,
-  type NamedBean,
-} from 'ag-grid-community';
+import { BeanStub, type NamedBean } from 'ag-grid-community';
 import type {
   AgColumn,
   ColAggFunc,
@@ -178,7 +174,7 @@ export class ValueColsService extends BeanStub implements IValueColsService, Nam
     const changed = this.pending ? [...this.pending] : null;
     this.pending = null;
     if (changed?.length) {
-      _dispatchColumnChangedEvent(this.beans.eventSvc, 'columnValueChanged', changed, source);
+      this.beans.colModel.dispatchColumnChangedEvent('columnValueChanged', changed, source);
     }
   }
 

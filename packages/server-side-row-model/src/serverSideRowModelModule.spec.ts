@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AllCommunityModule,
+  ROOT_NODE_ID,
   createGrid,
   ModuleRegistry,
   ServerSideTransactionResultStatus,
@@ -57,6 +58,10 @@ describe('ServerSideRowModelModule', () => {
 
     await vi.waitFor(() => expect(api?.getDisplayedRowCount()).toBe(2));
     expect(api.getDisplayedRowAtIndex(0)?.data).toEqual({ id: 'trade-1', name: 'Alpha' });
+    expect(api.getRowNode(ROOT_NODE_ID)).toMatchObject({ id: ROOT_NODE_ID, level: -1 });
+    await vi.waitFor(() =>
+      expect(element.querySelector('[row-index="0"] [col-id="name"]')?.textContent).toBe('Alpha'),
+    );
     expect(requests).toEqual([
       expect.objectContaining({
         startRow: undefined,
@@ -368,6 +373,26 @@ describe('ServerSideRowModelModule', () => {
     expect(callback).toHaveBeenCalledWith(expect.objectContaining({ status: ServerSideTransactionResultStatus.Applied }));
     expect(api.getDisplayedRowAtIndex(0)?.data).toEqual({ id: 'two', name: 'Two' });
     expect(loads).toBe(1);
+  });
+
+  it('reports skipped additions and applies the last new row for a repeated ID', async () => {
+    ModuleRegistry.registerModules([AllCommunityModule, ServerSideRowModelModule]);
+    const one = { id: 'one', name: 'One' };
+    const two = { id: 'two', name: 'Two' };
+    const latest = { id: 'two', name: 'Updated' };
+    api = createGrid(document.body.appendChild(document.createElement('div')), {
+      rowModelType: 'serverSide',
+      columnDefs: [{ field: 'name' }],
+      getRowId: params => params.data.id,
+      serverSideDatasource: { getRows: params => params.success({ rowData: [one], rowCount: 1 }) },
+    });
+    await vi.waitFor(() => expect(api?.getRowNode('one')).toBeDefined());
+    const result = api.applyServerSideTransaction({ add: [one, two, latest] });
+    expect(result?.unapplied).toEqual([one, two]);
+    expect(result?.add?.map(node => node.data)).toEqual([latest]);
+    const extra = { id: 'three', name: 'Three' };
+    expect(api.applyServerSideTransaction({ add: [extra], addIndex: 3 })?.unapplied).toEqual([extra]);
+    expect(api.getDisplayedRowCount()).toBe(2);
   });
 
   it('reapplies server-side selection state after a store reload', async () => {

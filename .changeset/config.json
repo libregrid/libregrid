@@ -48,7 +48,7 @@
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
   "ignore": [],
-  "___experimentalUnsafeOptions_WILL_CHANGE_IN_PATCH": {
-    "useCalculatedVersionForSnapshots": false
+  "snapshot": {
+    "useCalculatedVersion": true
   }
 }

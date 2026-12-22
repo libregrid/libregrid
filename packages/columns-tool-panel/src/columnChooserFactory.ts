@@ -23,7 +23,7 @@ export class ColumnChooserFactory extends BeanStub implements NamedBean {
     close.className = 'lgr-column-chooser-close lgr-button';
     close.textContent = 'Close';
     close.setAttribute('aria-label', 'Close column chooser');
-    this.addManagedElementListeners(close, { click: () => this.hideColumnChooser() });
+    this.addManagedListeners(close, { click: () => this.hideColumnChooser() });
     const panel = new ColumnsToolPanel();
     panel.init({
       ...params,
@@ -47,7 +47,7 @@ export class ColumnChooserFactory extends BeanStub implements NamedBean {
     if (gridRoot) inheritThemeTokens(gridRoot, overlay);
     this.overlay = overlay;
     this.panel = panel;
-    this.addManagedElementListeners(document, { keydown: (event?: KeyboardEvent) => {
+    this.addManagedListeners(document, { keydown: (event?: KeyboardEvent) => {
       if (event?.key === 'Escape') this.hideColumnChooser();
     } });
     close.focus();

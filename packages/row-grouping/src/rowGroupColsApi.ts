@@ -1,4 +1,4 @@
-import { _getClientSideRowModel } from 'ag-grid-community';
+import { _STAGE_GROUP, _getClientSideRowModel } from 'ag-grid-community';
 import type { BeanCollection, ColKey, Column, IRowGroupColsService } from 'ag-grid-community';
 
 function svc(beans: BeanCollection): IRowGroupColsService | undefined {
@@ -6,7 +6,7 @@ function svc(beans: BeanCollection): IRowGroupColsService | undefined {
 }
 
 function refreshGrouping(beans: BeanCollection): void {
-  _getClientSideRowModel(beans)?.refreshModel({ step: 'group' });
+  _getClientSideRowModel(beans)?.refreshModel({ step: _STAGE_GROUP });
 }
 
 /** Set the columns used for row grouping. */

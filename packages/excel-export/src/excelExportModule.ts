@@ -15,11 +15,11 @@ function getDataAsExcel(
   return excel(beans)?.getDataAsExcel(params);
 }
 
-function exportDataAsExcel(
+async function exportDataAsExcel(
   beans: BeanCollection,
   params?: Parameters<ExcelCreator['exportDataAsExcel']>[0],
-): void {
-  excel(beans)?.exportDataAsExcel(params);
+): Promise<void> {
+  await excel(beans)?.exportDataAsExcel(params);
 }
 
 function getSheetDataForExcel(
@@ -36,11 +36,11 @@ function getMultipleSheetsAsExcel(
   return excel(beans)?.getMultipleSheetsAsExcel(params);
 }
 
-function exportMultipleSheetsAsExcel(
+async function exportMultipleSheetsAsExcel(
   beans: BeanCollection,
   params: Parameters<ExcelCreator['exportMultipleSheetsAsExcel']>[0],
-): void {
-  excel(beans)?.exportMultipleSheetsAsExcel(params);
+): Promise<void> {
+  await excel(beans)?.exportMultipleSheetsAsExcel(params);
 }
 
 /** Registers the Excel export feature and its context-menu contributions. @feature Excel Export */
@@ -70,12 +70,7 @@ export const ExcelExportModule: _ModuleWithApi<_ExcelExportGridApi> = {
         factory: (params) => ({
           name: 'CSV Export',
           icon: 'csvExport',
-          action: () =>
-            (
-              params.api as unknown as {
-                exportDataAsCsv?: () => void;
-              }
-            ).exportDataAsCsv?.(),
+          action: () => params.exportFile ? params.exportFile() : params.api.exportDataAsCsv(),
         }),
       },
       {
@@ -84,12 +79,7 @@ export const ExcelExportModule: _ModuleWithApi<_ExcelExportGridApi> = {
         factory: (params) => ({
           name: 'Excel Export (.xlsx)',
           icon: 'excelExport',
-          action: () =>
-            (
-              params.api as unknown as {
-                exportDataAsExcel?: () => void;
-              }
-            ).exportDataAsExcel?.(),
+          action: () => params.exportFile ? params.exportFile() : params.api.exportDataAsExcel(),
         }),
       },
     ]),

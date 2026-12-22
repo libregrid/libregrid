@@ -9,10 +9,10 @@ features. This package generates schemas; it does not call a model or apply chan
 ## Install
 
 ```bash
-npm install "ag-grid-community@^36.3.0" @libregrid/ai-toolkit
+npm install "ag-grid-community@^37.0.0" @libregrid/ai-toolkit
 ```
 
-Requires `ag-grid-community >=36.1.0 <37`. Register any feature modules
+Requires `ag-grid-community >=37.0.0 <38`. Register any feature modules
 whose operations the generated schema should expose.
 
 ## Usage

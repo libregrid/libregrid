@@ -10,7 +10,6 @@ import { EnterpriseCoreModule } from '@libregrid/core';
 import { RowGroupingModule } from '@libregrid/row-grouping';
 import { PivotModule } from '@libregrid/pivot';
 import { ServerSideLoadingCellRenderer, ServerSideRowModel } from './serverSideRowModel';
-import { SsrmExpandListener, SsrmFilterListener, SsrmListenerUtils, SsrmSortService } from './ssrmListeners';
 import { VERSION } from './version';
 
 function refreshServerSide(beans: Parameters<typeof _getServerSideRowModel>[0]): void {
@@ -96,7 +95,7 @@ const ServerSideRowModelCoreModule = {
   version: VERSION,
   enterprise: true,
   rowModels: ['serverSide' as const],
-  beans: [ServerSideRowModel, SsrmListenerUtils, SsrmFilterListener, SsrmSortService, SsrmExpandListener],
+  beans: [ServerSideRowModel],
   userComponents: { agLoadingCellRenderer: ServerSideLoadingCellRenderer },
   // SSRM requests describe the same analytical column state as these modules.
   // They provide column services only; aggregation remains wholly server-side.

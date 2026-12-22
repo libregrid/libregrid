@@ -9,7 +9,7 @@
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
-  "peerDependencies": { "ag-grid-community": ">=36.1.0 <37", "ag-charts-community": ">=14.1.0 <15" },
+  "peerDependencies": { "ag-grid-community": ">=37.0.0 <38", "ag-charts-community": ">=15.0.0 <16" },
   "dependencies": { "@libregrid/core": "^1.4.0", "@libregrid/cell-selection": "^1.4.0", "@libregrid/menu": "^1.4.0" },
   "files": ["dist", "LICENSE", "NOTICE", "README.md"],
   "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } }

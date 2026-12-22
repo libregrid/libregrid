@@ -1,9 +1,10 @@
+import type { SetFilterHandler } from 'ag-grid-community';
 import { AgPromise } from 'ag-grid-community';
 import type {
   IDoesFilterPassParams,
   IAfterGuiAttachedParams,
   IFilterParams,
-  ISetFilter,
+  SetFilterUi,
   SetFilterModel,
   SetFilterModelValue,
   SetFilterParams,
@@ -45,7 +46,7 @@ interface ManagedFilterParams {
  *
  * @feature Set Filter
  */
-export class SetFilter implements ISetFilter {
+export class SetFilter implements SetFilterUi {
   public readonly filterType = 'set' as const;
 
   private readonly gui = document.createElement('section');
@@ -116,6 +117,8 @@ export class SetFilter implements ISetFilter {
     this.appliedKeys = this.cloneKeys(this.uiKeys);
     return JSON.stringify(before) !== JSON.stringify(this.getModel());
   }
+
+  public getFilterHandler(): SetFilterHandler { return this; }
 
   public getFilterKeys(): SetFilterModelValue {
     return this.values.map((entry) => entry.key);
@@ -560,7 +563,7 @@ export class SetFilter implements ISetFilter {
       source: 'columnFilter' as const,
     };
     const formatted = this.params?.textFormatter?.(value, callbackParams as never) ?? value;
-    return this.params?.caseSensitive ? formatted : formatted.toLocaleLowerCase();
+    return this.params?.miniFilterCaseSensitive ? formatted : formatted.toLocaleLowerCase();
   }
 
   private actionButtons(): SetFilterParams['buttons'] | undefined {

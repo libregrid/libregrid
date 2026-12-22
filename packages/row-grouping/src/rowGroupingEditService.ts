@@ -1,3 +1,4 @@
+import { _STAGE_GROUP } from 'ag-grid-community';
 import { BeanStub, _getClientSideRowModel, type NamedBean } from 'ag-grid-community';
 import type {
   AgColumn,
@@ -31,6 +32,14 @@ import { applyDistributionPlan, resolveDistributionPlan } from './distributeGrou
  */
 export class RowGroupingEditService extends BeanStub implements _IRowGroupingEditValueSvc, NamedBean {
   beanName = 'rowGroupingEditValueSvc' as const;
+  private readonly distributing = new Set<AgColumn>();
+
+  public getAggGetterEditMode(rowNode: IRowNode, column: AgColumn): 'setter' | 'reject' | undefined {
+    if (!column.aggValueGetter) return undefined;
+    return this.isGroupCellEditable(rowNode, column) ? 'setter' : 'reject';
+  }
+
+  public isDistributing(column: AgColumn): boolean { return this.distributing.has(column); }
 
   public postConstruct(): void {
     this.addManagedEventListeners({
@@ -96,12 +105,18 @@ export class RowGroupingEditService extends BeanStub implements _IRowGroupingEdi
       aggregatedChildren: this.beans.aggChildrenSvc?.getAggregatedChildren(rowNode, column) ?? [],
     }) as unknown as GroupRowValueSetterParams;
 
-    return applyDistributionPlan(params, plan);
+    const nested = this.distributing.has(column);
+    this.distributing.add(column);
+    try {
+      return applyDistributionPlan(params, plan);
+    } finally {
+      if (!nested) this.distributing.delete(column);
+    }
   }
 
   /**
    * `refreshAfterGroupEdit` — re-evaluate the grouping hierarchy after an edit so
-   * the row lands in the correct group. `step: 'group'` runs the full downstream
+   * the row lands in the correct group. `step: _STAGE_GROUP` runs the full downstream
    * pipeline (filter → aggregate → sort → map); `rowDataUpdated` preserves group
    * expansion by deterministic ID, matching a data-driven rebuild.
    */
@@ -109,7 +124,7 @@ export class RowGroupingEditService extends BeanStub implements _IRowGroupingEdi
     if (this.gos.get('refreshAfterGroupEdit') !== true) return;
     if (!this.affectsGrouping(event.column ?? null)) return;
     const csrm = _getClientSideRowModel(this.beans);
-    csrm?.refreshModel({ step: 'group', rowDataUpdated: true });
+    csrm?.refreshModel({ step: _STAGE_GROUP, rowDataUpdated: true });
   }
 
   /**

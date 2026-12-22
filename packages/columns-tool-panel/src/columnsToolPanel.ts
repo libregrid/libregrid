@@ -50,6 +50,8 @@ export class ColumnsToolPanel implements IColumnToolPanel {
   private readonly gui = document.createElement('section');
   private readonly panelId = nextPanelId++;
   private api: ColumnApi | undefined;
+  private hasGrouping = false;
+  private hasPivot = false;
   private params: PanelParams | undefined;
   private search = '';
   private customLayout: (ColDef | ColGroupDef)[] | undefined;
@@ -73,6 +75,9 @@ export class ColumnsToolPanel implements IColumnToolPanel {
     this.removeApiListeners();
     this.params = params;
     this.api = params.api as ColumnApi;
+    // Grid API stubs can exist even when the corresponding module is absent.
+    this.hasGrouping = params.api.isModuleRegistered?.('RowGroupingModule') ?? true;
+    this.hasPivot = params.api.isModuleRegistered?.('PivotModule') ?? true;
     const initialState = params.initialState as { expandedGroupIds?: string[] } | undefined;
     this.groupExpansion.clear();
     for (const groupId of initialState?.expandedGroupIds ?? []) this.groupExpansion.set(groupId, true);
@@ -148,11 +153,11 @@ export class ColumnsToolPanel implements IColumnToolPanel {
     this.gui.replaceChildren();
     this.appendHeaderControls();
     if (!this.params?.suppressColumnExpandAll && this.getGroups().length > 0) this.appendColumnExpandControls();
-    if (!this.params?.suppressPivotMode && this.isVisible('pivot-mode')) this.appendPivotMode();
+    if (this.hasPivot && !this.params?.suppressPivotMode && this.isVisible('pivot-mode')) this.appendPivotMode();
     this.appendColumnList();
-    if (!this.params?.suppressRowGroups && this.isVisible('row-groups')) this.appendFunctionSection('Row Groups', 'group');
-    if (!this.params?.suppressValues && this.isVisible('values')) this.appendFunctionSection('Values', 'value');
-    if (!this.params?.suppressPivots && this.isVisible('pivots')) this.appendFunctionSection('Column Labels (Pivot)', 'pivot');
+    if (this.hasGrouping && !this.params?.suppressRowGroups && this.isVisible('row-groups')) this.appendFunctionSection('Row Groups', 'group');
+    if (this.hasGrouping && !this.params?.suppressValues && this.isVisible('values')) this.appendFunctionSection('Values', 'value');
+    if (this.hasPivot && !this.params?.suppressPivots && this.isVisible('pivots')) this.appendFunctionSection('Column Labels (Pivot)', 'pivot');
     if (this.isDeferredActionsEnabled()) this.appendActionButtons();
     attachColumnsToolPanelDragDrop(this.gui);
   }
@@ -793,9 +798,9 @@ export class ColumnsToolPanel implements IColumnToolPanel {
     if (!this.isDeferredActionsEnabled()) return;
     this.pendingVisibility = new Map(this.getColumns().map((column) => [this.getColumnId(column), column.isVisible()]));
     this.pendingPinned = new Map(this.getColumns().map((column) => [this.getColumnId(column), column.getPinned()]));
-    this.pendingRowGroupColumns = this.api?.getRowGroupColumns?.call(this.api);
-    this.pendingValueColumns = this.api?.getValueColumns?.call(this.api);
-    this.pendingPivotColumns = this.api?.getPivotColumns?.call(this.api);
+    this.pendingRowGroupColumns = this.hasGrouping ? this.api?.getRowGroupColumns?.call(this.api) : undefined;
+    this.pendingValueColumns = this.hasGrouping ? this.api?.getValueColumns?.call(this.api) : undefined;
+    this.pendingPivotColumns = this.hasPivot ? this.api?.getPivotColumns?.call(this.api) : undefined;
   }
 
   private applyPendingChanges(): void {
@@ -864,11 +869,11 @@ export class ColumnsToolPanel implements IColumnToolPanel {
       } else if (event === 'columnPinned') {
         this.pendingPinned = new Map(this.getColumns().map((column) => [this.getColumnId(column), column.getPinned()]));
       } else if (event === 'columnRowGroupChanged') {
-        this.pendingRowGroupColumns = this.api?.getRowGroupColumns?.call(this.api);
+        this.pendingRowGroupColumns = this.hasGrouping ? this.api?.getRowGroupColumns?.call(this.api) : undefined;
       } else if (event === 'columnValueChanged') {
-        this.pendingValueColumns = this.api?.getValueColumns?.call(this.api);
+        this.pendingValueColumns = this.hasGrouping ? this.api?.getValueColumns?.call(this.api) : undefined;
       } else if (event === 'columnPivotChanged') {
-        this.pendingPivotColumns = this.api?.getPivotColumns?.call(this.api);
+        this.pendingPivotColumns = this.hasPivot ? this.api?.getPivotColumns?.call(this.api) : undefined;
       } else if (event === 'columnEverythingChanged' || event === 'columnsReset') {
         this.clearPendingChanges();
       }

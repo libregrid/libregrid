@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "cli": { "analytics": false },
+  "projects": {
+    "consumer": {
+      "root": "",
+      "sourceRoot": ".",
+      "projectType": "application",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "app.ts",
+            "tsConfig": "tsconfig.json",
+            "index": "index.html",
+            "outputPath": "dist",
+            "aot": true,
+            "optimization": true,
+            "outputHashing": "none"
+          }
+        }
+      }
+    }
+  }
+}

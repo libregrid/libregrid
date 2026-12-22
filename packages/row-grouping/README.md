@@ -9,10 +9,10 @@ editing group values and distributing changes to child rows.
 ## Install
 
 ```bash
-npm install "ag-grid-community@^36.3.0" @libregrid/row-grouping
+npm install "ag-grid-community@^37.0.0" @libregrid/row-grouping
 ```
 
-Requires `ag-grid-community >=36.1.0 <37`. No additional package is needed
+Requires `ag-grid-community >=37.0.0 <38`. No additional package is needed
 for group editing: `RowGroupingModule` and `RowGroupingEditModule` are both
 exports of this package.
 
